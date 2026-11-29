@@ -125,6 +125,7 @@ else
   oc get secret keycloak-db -n keycloak >/dev/null 2>&1 || \
     oc -n keycloak create secret generic keycloak-db --from-literal=username=keycloak --from-literal=password="$(openssl rand -hex 16)" >/dev/null
 fi
+scripts/java4shell-keycloak.sh || warn "java4shell mitigation not applied to Keycloak" scripts/java4shell-keycloak.sh
 
 # Secured workloads reach Keycloak by its in-cluster Service (their egress has no route to the cluster ingress);
 # the tokens keep the public issuer (realm frontendUrl, scripts/agent-clients.sh). The lab's instance serves TLS

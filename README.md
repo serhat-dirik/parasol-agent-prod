@@ -289,6 +289,10 @@ Restores the claims, refills the token budgets and switches every kill-switch le
   runtime is left to the runtime controls.
 * **Agent identity with SPIFFE is on hold**: the agents use ServiceAccount-token federation with Keycloak; Keycloak's
   SPIFFE client authentication is still a preview.
+* **Java workloads run with `-XX:-UseBASE64Intrinsics`** ([RHSB-2026-018](https://access.redhat.com/security/vulnerabilities/RHSB-2026-018),
+  CVE-2026-114938): the Quarkus services and the portals via `JDK_JAVA_OPTIONS`, Keycloak via `JAVA_OPTS_APPEND`,
+  the RHBK operator via its Subscription. A Keycloak the lab already provides gets the same flag from
+  `scripts/java4shell-keycloak.sh` (run by `bootstrap.sh`). Remove the flag once fixed OpenJDK and RHBK images ship.
 
 </details>
 

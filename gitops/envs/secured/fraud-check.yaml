@@ -24,6 +24,7 @@ spec:
           ports:
             - {name: http, containerPort: 8080}
           env:
+            - {name: JDK_JAVA_OPTIONS, value: "-XX:-UseBASE64Intrinsics"}   # RHSB-2026-018 (java4shell): until fixed OpenJDK images ship
             # The data source of truth: the fraud-check agent reads the claim record + documents from
             # the claims-db read API. It keeps no copy, so it judges exactly what the demo shows.
             - {name: CLAIMS_DB_API_URL, value: http://claims-db:8080}

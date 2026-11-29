@@ -18,6 +18,7 @@ spec:
           image: image-registry.openshift-image-registry.svc:5000/parasol-build/parasol-portal:latest
           imagePullPolicy: Always
           env:
+            - {name: JDK_JAVA_OPTIONS, value: "-XX:-UseBASE64Intrinsics"}   # RHSB-2026-018 (java4shell): until fixed OpenJDK images ship
             # model straight to the upstream MaaS with the key from the Secret (no gateway, no limit)
             - name: QUARKUS_LANGCHAIN4J_OPENAI_PARASOL_CHAT_BASE_URL
               valueFrom: {configMapKeyRef: {name: agent-config, key: endpoint}}

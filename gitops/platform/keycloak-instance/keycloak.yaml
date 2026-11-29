@@ -8,6 +8,8 @@ metadata:
     argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
 spec:
   instances: 1
+  env:   # RHSB-2026-018 (java4shell): until a fixed RHBK image ships
+    - {name: JAVA_OPTS_APPEND, value: "-XX:-UseBASE64Intrinsics"}
   db:
     vendor: postgres
     host: keycloak-db

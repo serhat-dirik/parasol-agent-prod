@@ -18,6 +18,7 @@ spec:
           ports:
             - {name: http, containerPort: 8080}
           env:
+            - {name: JDK_JAVA_OPTIONS, value: "-XX:-UseBASE64Intrinsics"}   # RHSB-2026-018 (java4shell): until fixed OpenJDK images ship
             - name: GENAI_API_KEY
               valueFrom: {secretKeyRef: {name: maas-credentials, key: GENAI_API_KEY}}
             - name: GENAI_ENDPOINT
