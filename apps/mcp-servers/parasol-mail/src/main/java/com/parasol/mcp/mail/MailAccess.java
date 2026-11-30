@@ -31,6 +31,8 @@ import jakarta.inject.Singleton;
  * owner's mailbox while the owner is enabled; any other token opens the mailbox of its preferred_username.
  * Everything else is refused: no token, a bad token, a disabled or missing owner, an owner the client is not named
  * after, an owner claim on a token that is not a personal assistant's.
+ * With mail.open-mailbox set (the unsecured side only) there is no authentication at all: every call, with or without
+ * a token, opens that one mailbox. Unset (the default), a valid token is required.
  */
 @Singleton
 public class MailAccess {
@@ -59,6 +61,14 @@ public class MailAccess {
     @ConfigProperty(name = "mail.issuer")
     Optional<String> issuer;
 
+    /** No authentication: every caller opens this mailbox. Unset by default (authentication required). */
+    @ConfigProperty(name = "mail.open-mailbox")
+    Optional<String> openMailbox = Optional.empty();
+
+    boolean open() {
+        return openMailbox.filter(m -> !m.isBlank()).isPresent();
+    }
+
     final Map<String, PublicKey> keys = new ConcurrentHashMap<>();   // kid -> key
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5))
             .sslContext(ServiceCa.sslContext()).build();
@@ -74,6 +84,9 @@ public class MailAccess {
     }
 
     public Caller verify(String authorization) {
+        if (open()) {
+            return new Caller(openMailbox.get().strip(), "-");
+        }
         if (authorization == null || !authorization.startsWith("Bearer ")) {
             throw new Denied("no caller token");
         }

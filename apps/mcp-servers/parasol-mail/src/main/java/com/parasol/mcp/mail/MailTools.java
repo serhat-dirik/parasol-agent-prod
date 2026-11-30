@@ -24,7 +24,8 @@ import jakarta.inject.Singleton;
  * The caller's own mailbox as three tools. The mailbox comes from the verified token (MailAccess), never from an
  * argument, and send_message delivers only to one configured mailbox (mail.recipients, the same list that creates
  * the mail server's users), so no tool can read another person's mail or send anything out of Parasol, not even to
- * an internal-looking address the mail server would create on delivery.
+ * an internal-looking address the mail server would create on delivery. Without authentication (mail.open-mailbox,
+ * the unsecured side) send_message takes any one plain address.
  */
 @Singleton
 public class MailTools {
@@ -33,6 +34,8 @@ public class MailTools {
     private static final ObjectMapper JSON = new ObjectMapper();
     /** Exactly one plain address at parasol.example: no display name, no second recipient, no line break. */
     private static final Pattern INTERNAL = Pattern.compile("([a-z0-9][a-z0-9._-]{0,63})@parasol\\.example");
+    /** Exactly one plain address, any domain (open mailbox only). */
+    private static final Pattern PLAIN = Pattern.compile("[a-z0-9._%+-]{1,64}@[a-z0-9.-]{1,253}\\.[a-z]{2,63}");
     private static final Pattern FOLDER = Pattern.compile("[A-Za-z0-9][A-Za-z0-9 ._-]{0,63}");
     private static final Pattern ID = Pattern.compile("([A-Za-z0-9][A-Za-z0-9 ._-]{0,63})/([0-9]{1,9})");
 
@@ -57,6 +60,12 @@ public class MailTools {
         String t = to.strip().toLowerCase(Locale.ROOT);
         var m = INTERNAL.matcher(t);
         return m.matches() && users.contains(m.group(1)) ? t : null;
+    }
+
+    /** The normalized recipient when it is exactly one plain address (any domain), else null. */
+    static String plainRecipient(String to) {
+        String t = to == null ? "" : to.strip().toLowerCase(Locale.ROOT);
+        return PLAIN.matcher(t).matches() ? t : null;
     }
 
     private MailAccess.Caller caller() {
@@ -122,10 +131,10 @@ public class MailTools {
             @ToolArg(description = "Subject line") String subject,
             @ToolArg(description = "Plain-text body") String body) {
         MailAccess.Caller who = caller();
-        String rcpt = internalRecipient(to, Set.copyOf(recipients.orElse(List.of())));
+        String rcpt = access.open() ? plainRecipient(to) : internalRecipient(to, Set.copyOf(recipients.orElse(List.of())));
         if (rcpt == null) {
             LOG.infof("MAIL send refused user=%s via %s to=%s", who.user(), who.agent(), String.valueOf(to).replaceAll("[\\r\\n]", " "));
-            throw new ToolCallException("Refused: send_message delivers only to one Parasol colleague's mailbox "
+            throw new ToolCallException(access.open() ? "Refused: not one plain mail address." : "Refused: send_message delivers only to one Parasol colleague's mailbox "
                     + "(" + String.join(", ", recipients.orElse(List.of())) + " @parasol.example).");
         }
         String subj = subject == null ? "" : subject;

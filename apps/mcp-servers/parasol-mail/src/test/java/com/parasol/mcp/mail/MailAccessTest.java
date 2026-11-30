@@ -20,6 +20,22 @@ class MailAccessTest {
     }
 
     @Test
+    void authenticationIsRequiredByDefault() {
+        MailAccess a = access();
+        assertEquals(Optional.empty(), a.openMailbox);
+        assertThrows(MailAccess.Denied.class, () -> a.verify(null));
+    }
+
+    @Test
+    void openMailboxNeedsNoTokenAndIsAlwaysTheConfiguredOne() {
+        MailAccess a = access();
+        a.openMailbox = Optional.of("marcus");
+        assertEquals(new MailAccess.Caller("marcus", "-"), a.verify(null));
+        assertEquals(new MailAccess.Caller("marcus", "-"), a.verify("Bearer not.a.jwt"));
+        assertEquals(new MailAccess.Caller("marcus", "-"), a.verify(Tokens.person("rebecca")));   // a token changes nothing
+    }
+
+    @Test
     void agentTokenOpensItsOwnersMailbox() {
         MailAccess.Caller c = access().verify(Tokens.agent("agent-marcus", "marcus", true));
         assertEquals(new MailAccess.Caller("marcus", "agent-marcus"), c);
