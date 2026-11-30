@@ -9,7 +9,8 @@
         "userHeader": "x-forwarded-preferred-username",
         "requiredHeaders": ["x-forwarded-proto"],
         "allowUsers": ["@OWNER@"],
-        "allowLoopback": true
+        "allowLoopback": true,
+        "deviceAutoApprove": {"enabled": true}
       }
     },
     "http": {"endpoints": {"chatCompletions": {"enabled": true}}},

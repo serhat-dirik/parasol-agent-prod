@@ -60,6 +60,7 @@ spec:
             - --pass-host-header=false
             - --upstream-timeout=300s
             - --cookie-secret-file=/run/cookie/secret
+            - --session-cookie-minimal         # the session cookie (it reaches OpenClaw) holds no OAuth tokens
             - --cookie-name=_assistant_marcus
             - --cookie-secure=true
             - --reverse-proxy=true
