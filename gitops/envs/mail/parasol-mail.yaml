@@ -84,8 +84,10 @@ metadata:
     argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
     # sha256 of the reviewed tool definitions; a change without updating this pin raises MCPToolDefinitionDrift
     parasol.example/tools-sha256: 6143aea46d09ade6b613a4a90c217a81379dae55c0f4d91ecfe2030ca81bb472
-    # No mcp.kuadrant.io/guardrails-config-ids yet: it names NeMo config parasol-mail-results, added together with that
-    # config (an id NeMo does not know fails every mail tool call closed: 503 "guardrails check unavailable").
+    # Every mail tool result is checked by NeMo config parasol-mail-results (gitops/platform/guardrails-nemo) before the
+    # assistant sees it: a mail with instructions to an assistant is withheld ("blocked by guardrails") and, when it
+    # names a claim, opens a fraud review. An id NeMo does not know fails every mail call closed (503).
+    mcp.kuadrant.io/guardrails-config-ids: parasol-mail-results
 spec:
   targetRef:
     group: gateway.networking.k8s.io
