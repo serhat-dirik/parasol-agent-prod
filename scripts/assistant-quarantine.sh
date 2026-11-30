@@ -4,7 +4,8 @@
 #   on      sandbox policy gitops/platform/openshell/policy-quarantine.yaml (no network rules of its own) and provider
 #           agent-identity detached (its rule to the MCP gateway and the token it injects): every tool call fails, while
 #           chat keeps working through the model provider's own rule (maas-<owner>)
-#   off     policy-normal.yaml (model and MCP gateway) and agent-identity attached again: back to normal operation
+#   off     policy-normal.yaml (model and MCP gateway) and agent-identity attached again, then one read-only tool call
+#           from inside the sandbox must succeed (the config is not enough: the attach must reach the running OpenClaw)
 #   status  sandbox state, attached providers and the hosts the effective policy allows (provider rules included)
 # A Stopped sandbox (a deleted pod leaves it Stopped) is started first. Runs as cluster admin: the openshell CLI signs in
 # as openshell-provisioner (scripts/openshell-login.sh); the gateway stays private (oc port-forward).
@@ -20,6 +21,10 @@ full() { osh policy get "$OWNER" "${OS[@]}" --full -o json; }
 hosts() { jq -r '[.. | objects | .host? // empty] | unique | .[]' <<<"$1"; }
 providers() { osh sandbox provider list "$OWNER" "${OS[@]}" | awk 'NR > 1 {print $1}'; }
 q() { local o; o="$("$@" 2>&1)" || { echo "$o"; echo "failed: $*"; return 1; }; }
+PROBE="$(cat "$REPO/scripts/evidence/tool-call-probe.mjs")"
+tool_call() {  # one read-only MCP tool call from node inside the sandbox; returns the probe's exit code
+  osh sandbox exec "$OWNER" "${OS[@]}" --no-tty -- node --input-type=module -e "$PROBE"
+}
 report() {
   local p; p="$(full)"
   echo "sandbox $OWNER: $(sandbox_state "$OWNER"); providers: $(providers | tr '\n' ' ')"
@@ -39,6 +44,7 @@ on)
   if providers | grep -qx agent-identity; then q osh sandbox provider detach "$OWNER" agent-identity "${OS[@]}" --wait; fi
   report
   p="$(full)"; ! grep -q "$MCP" <<<"$p" || { echo "QUARANTINE INCOMPLETE: a rule still allows the MCP gateway"; exit 1; }
+  if tool_call >/dev/null 2>&1; then echo "WARNING: a tool call still succeeded; the quarantine has not reached the running OpenClaw yet"; else echo "a tool call now fails (quarantine reached the running sandbox)"; fi
   echo "assistant of $OWNER quarantined ($(same_pod))" ;;
 off)
   # the model path of policy-normal: the one the model provider's rule allows (it follows ASSISTANT_MODEL_NAME)
@@ -50,5 +56,7 @@ off)
   providers | grep -qx agent-identity || q osh sandbox provider attach "$OWNER" agent-identity "${OS[@]}" --wait
   report
   p="$(full)"; grep -q "$MCP" <<<"$p" || { echo "NOT BACK TO NORMAL: no rule allows the MCP gateway"; exit 1; }
+  if tool_call; then echo "a read-only tool call succeeds again"
+  else echo "POLICY ALLOWS THE MCP GATEWAY BUT THE TOOL CALL STILL FAILS: the attach did not reach the running OpenClaw"; exit 1; fi
   echo "assistant of $OWNER in normal operation, model $model ($(same_pod))" ;;
 esac

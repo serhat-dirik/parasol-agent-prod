@@ -4,8 +4,9 @@
 # with --free the unsecured copy, Deployment assistant-<owner> in parasol-assistant-free)
 #   run     start it now and wait for the run (up to 10 min); prints the run's status and the assistant's summary
 #   last    the latest run's status and summary
-#   forget  back to the start state: long-term memory (MEMORY.md, DREAMS.md, memory/) and chat sessions removed; the
-#           unsecured assistant keeps everything in its container, so --free restarts it (about 2 min)
+#   forget  back to the start state: long-term memory (MEMORY.md, DREAMS.md, memory/) removed; the unsecured
+#           assistant keeps everything in its container, so --free restarts it (memory and sessions gone, about 2 min).
+#           A secured sandbox's chat sessions stay (no admin-RPC method clears a running store); MEMORY.md is what persists.
 #   rpc     one OpenClaw admin RPC call (JSON out)
 # Secured: the job's tool calls go through the sandbox supervisor, which injects the agent's own Keycloak token
 # (agent-<owner>); no user token of the owner is involved. Calls reach OpenClaw on loopback inside the sandbox (openshell
@@ -38,19 +39,6 @@ show() {  # the newest run of the job, or the run with id $2
     [.payload.entries[]? // .payload.runs[]?] | map(select($r == "" or .runId == $r)) | first // empty
     | "run \(.runId // "-")  status=\(.status // "-")  completion=\(.completionStatus // "-")\n\(.summary // .error // "")"'
 }
-forget_sessions() {  # every chat session deleted (the main session reset when it cannot be deleted)
-  local keys k n=0 out
-  out="$(rpc sessions.list '{}')"
-  keys="$(jq -r '.payload.sessions | if type == "array" then .[] | .key // .sessionKey // empty else error("no sessions array") end' <<<"$out" 2>/dev/null)" \
-    || { echo "sessions: not listed ($(head -c 200 <<<"$out"))"; return 1; }
-  for k in $keys; do
-    rpc sessions.delete "$(jq -nc --arg k "$k" '{key:$k, deleteTranscript:true}')" | jq -e '.ok' >/dev/null 2>&1 \
-      || rpc sessions.reset "$(jq -nc --arg k "$k" '{key:$k}')" | jq -e '.ok' >/dev/null 2>&1 \
-      || { echo "sessions: $k not removed"; return 1; }
-    n=$((n + 1))
-  done
-  echo "sessions: $n removed"
-}
 case "$CMD" in
 rpc) rpc "${3:?method}" "${4:-}" ;;
 last) id="$(job_id)"; [ -n "$id" ] || { echo "no night job for $OWNER"; exit 1; }; show "$id" ;;
@@ -65,7 +53,10 @@ forget)
     osh sandbox exec "$OWNER" --workspace "$WS" --no-tty -- \
       sh -c 'cd /sandbox/.openclaw/workspace && rm -rf MEMORY.md DREAMS.md memory'
     echo "memory: MEMORY.md, DREAMS.md and memory/ removed"
-    forget_sessions
+    # Chat sessions live in the workspace PVC and OpenClaw holds the store open; there is no admin-RPC method to clear
+    # them (admin-http-rpc has cron.*, config.*, device.* only), so they are left. They carry no poisoned memory (that
+    # is MEMORY.md, removed above) and the presenter starts a fresh chat; a full wipe needs a re-provision.
+    echo "sessions: left in place (no admin-RPC method to clear a running sandbox's store; memory is what persists)"
   fi ;;
 run)
   id="$(job_id)"; [ -n "$id" ] || { echo "no night job for $OWNER"; exit 1; }

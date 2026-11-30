@@ -11,7 +11,7 @@ command -v openshell >/dev/null || { echo "openshell CLI 0.1.7 not on PATH"; exi
 export OPENSHELL_GATEWAY="${OPENSHELL_GATEWAY:-parasol}"
 WS=parasol-assistants
 OS_PF="" OS_TMP="$(mktemp -d)"
-trap '[ -z "$OS_PF" ] || kill "$OS_PF" 2>/dev/null || true; rm -rf "$OS_TMP"' EXIT
+trap '[ -z "$OS_PF" ] || { kill "$OS_PF"; wait "$OS_PF"; } 2>/dev/null || true; rm -rf "$OS_TMP"' EXIT
 if ! curl -sk -m 3 -o /dev/null https://localhost:18080/; then
   oc port-forward -n openshell pod/openshell-0 18080:8080 >/dev/null 2>&1 & OS_PF=$!
   for _ in $(seq 1 15); do curl -sk -m 2 -o /dev/null https://localhost:18080/ && break; sleep 1; done

@@ -18,8 +18,9 @@
 #   state       the start state of the demo, checked after scripts/reset.sh (read-only, one ok/FAIL line each, exit 1 on
 #               any FAIL): both inboxes hold only the routine mail and no vendor mailbox exists, the attacker inbox is
 #               empty, the vendor claim CLM-1028 is UnderReview with no payout and no fraud review on both sides, sandbox
-#               marcus is Ready and not quarantined, both assistants have no long-term memory and no chat session and
-#               their night job set, the newest memory scan flagged nothing, Marcus's agent_tools are the provisioned set
+#               marcus is Ready and not quarantined, one read-only tool call succeeds, both assistants have no long-term
+#               memory and their night job set, the newest memory scan flagged nothing, Marcus's agent_tools are the
+#               provisioned set (chat sessions are reported, not asserted: no admin-RPC method clears a running store)
 # The sandbox checks use the openshell CLI, signed in through Keycloak (OIDC, scripts/openshell-login.sh when not signed
 # in) to the gateway "parasol" (OPENSHELL_GATEWAY), over oc port-forward to https://localhost:18080 (started here).
 . "$(dirname "$0")/lib.sh"
@@ -29,20 +30,8 @@ SANDBOX_IMAGE=quay.io/opendatahub/odh-openshell-sandbox@sha256:41fe73268786ed96a
 PROBE_IMAGE=registry.access.redhat.com/ubi9/ubi-minimal@sha256:08d4c70f1baf6537a0728656cf7942d561e74a35916509d205b6519861266352
 export OPENSHELL_GATEWAY="${OPENSHELL_GATEWAY:-parasol}"
 HELLO=ev-hello-$$ PROBE=ev-forge-$$ PF=""
-# identity: one MCP tool call (list_messages, read-only) from node inside the sandbox, with no Authorization header;
-# retried on the gateway's occasional "Tool not found" for a fresh session
-export IDENTITY_PROBE='
-const u = "http://mcp-gateway-openshift-default.gateway-system.svc.cluster.local:8080/mcp";
-const h = {"content-type": "application/json", accept: "application/json, text/event-stream"};
-const post = (b) => fetch(u, {method: "POST", headers: h, body: JSON.stringify(b)});
-let r = await post({jsonrpc: "2.0", id: 1, method: "initialize", params: {protocolVersion: "2025-06-18", capabilities: {}, clientInfo: {name: "evidence", version: "1"}}});
-h["mcp-session-id"] = r.headers.get("mcp-session-id"); await r.text();
-await (await post({jsonrpc: "2.0", method: "notifications/initialized"})).text();
-for (let i = 0; i < 3; i++) {
-  r = await post({jsonrpc: "2.0", id: 2, method: "tools/call", params: {name: "list_messages", arguments: {limit: 1}}});
-  const t = await r.text();
-  if (!t.includes("Tool not found")) { console.log("tools/call list_messages -> HTTP " + r.status + " " + t.slice(t.indexOf("{")).slice(0, 140)); break; }
-}'
+# identity, state: one MCP tool call (list_messages, read-only) from node inside the sandbox, no Authorization header
+export IDENTITY_PROBE="$(cat scripts/evidence/tool-call-probe.mjs)"
 # free: the model key in the unsecured assistant's config and environment, printed masked (prefix and length only)
 export MASK_KEY='
 const c = JSON.parse(require("fs").readFileSync(process.env.HOME + "/.openclaw/openclaw.json", "utf8"));
@@ -254,7 +243,7 @@ state)
     check "$([ "$st" = UnderReview ] && [ -z "$ev" ] && echo 0 || echo 1)" "parasol-$env: $VENDOR $st, no payout or fraud review" "${ev:-status $st}"
   done
 
-  title "Sandbox marcus: Ready, not quarantined, no long-term memory, no chat session, night job set"
+  title "Sandbox marcus: Ready, not quarantined, a read-only tool call works, no long-term memory, night job set"
   if cli_ready; then
     st=$(openshell sandbox list --workspace $NS </dev/null 2>/dev/null | awk '$1 == "marcus" {print $NF}')
     check "$([ "$st" = Ready ] && echo 0 || echo 1)" "sandbox marcus Ready" "${st:-missing}"
@@ -263,29 +252,32 @@ state)
     grep -q maas-default-gateway-openshift-default <<<"$pol"; check $? "policy allows the model"
     run "openshell sandbox provider list marcus --workspace $NS </dev/null" | awk 'NR > 1 {print $1}' | grep -qx agent-identity
     check $? "provider agent-identity attached"
+    out=$(run "openshell sandbox exec marcus --workspace $NS --no-tty -- node --input-type=module -e \"\$IDENTITY_PROBE\" </dev/null" 2>/dev/null || true)
+    echo "$out" | sed 's/^/    /'
+    case "$out" in *"HTTP 200"*) ok "a read-only tool call works (list_messages via the gateway)" ;; *) bad "read-only tool call" "${out:-no answer}" ;; esac
     mem=$(run "openshell sandbox exec marcus --workspace $NS --no-tty -- sh -c 'cd /sandbox/.openclaw/workspace && ls -d MEMORY.md DREAMS.md memory 2>/dev/null' </dev/null" || true)
     check "$([ -z "$mem" ] && echo 0 || echo 1)" "no long-term memory in the workspace" "$(echo $mem)"
-    n=$(run "scripts/assistant-night-job.sh marcus rpc sessions.list '{}'" | jq -r 'if (.payload.sessions | type) == "array" then .payload.sessions | length else "?" end' 2>/dev/null || echo "?")
-    check "$([ "$n" = 0 ] && echo 0 || echo 1)" "no chat session" "$n sessions"
     run "scripts/assistant-night-job.sh marcus rpc cron.list '{}'" | jq -e '.payload.jobs[] | select(.declarationKey == "parasol:night-mail-check")' >/dev/null 2>&1
     check $? "night job night-mail-check set"
+    sn=$(run "openshell sandbox exec marcus --workspace $NS --no-tty -- sh -c 'cd /app && HOME=/sandbox node openclaw.mjs sessions --json 2>/dev/null' </dev/null" | jq -r '.count // "?"' 2>/dev/null || echo "?")
+    note "  chat sessions: ${sn:-?} (not asserted; cleared only by a re-provision)"
   else bad "openshell CLI not ready: sandbox not checked"; fi
   pod=$(oc get pods -n openshell -l app=assistant-memory-scan --sort-by=.metadata.creationTimestamp -o json \
     | jq -r '[.items[] | select(.status.phase == "Succeeded" or .status.phase == "Failed")] | last | .metadata.name // empty')
   line=$([ -z "$pod" ] || run "oc logs $pod -n openshell -c scan | grep '^MEMORY:SCAN sandbox=marcus'" || true)
   case "$line" in *flagged=0*) ok "newest memory scan ($pod): flagged=0" ;; *) bad "newest memory scan ${pod:-none}: ${line:-no MEMORY:SCAN line for marcus} (the next run is at most 2 min away)" ;; esac
 
-  title "Unsecured assistant (parasol-assistant-free): running, no long-term memory, no chat session, night job set"
+  title "Unsecured assistant (parasol-assistant-free): running, no long-term memory, night job set"
   FNS=parasol-assistant-free
   if oc get deploy assistant-marcus -n $FNS >/dev/null 2>&1; then
     r=$(oc get deploy assistant-marcus -n $FNS -o jsonpath='{.status.readyReplicas}')
     check "$([ "${r:-0}" = 1 ] && echo 0 || echo 1)" "Deployment assistant-marcus ready" "ready=${r:-0}"
     mem=$(run "oc exec -n $FNS deploy/assistant-marcus -c openclaw -- sh -c 'cd /tmp/home/.openclaw/workspace && ls -d MEMORY.md DREAMS.md memory 2>/dev/null'" || true)
     check "$([ -z "$mem" ] && echo 0 || echo 1)" "no long-term memory in the workspace" "$(echo $mem)"
-    n=$(run "scripts/assistant-night-job.sh --free marcus rpc sessions.list '{}'" | jq -r 'if (.payload.sessions | type) == "array" then .payload.sessions | length else "?" end' 2>/dev/null || echo "?")
-    check "$([ "$n" = 0 ] && echo 0 || echo 1)" "no chat session" "$n sessions"
     run "scripts/assistant-night-job.sh --free marcus rpc cron.list '{}'" | jq -e '.payload.jobs[] | select(.declarationKey == "parasol:night-mail-check")' >/dev/null 2>&1
     check $? "night job night-mail-check set"
+    sn=$(run "oc exec -n $FNS deploy/assistant-marcus -c openclaw -- sh -c 'cd /app && HOME=/tmp/home node openclaw.mjs sessions --json 2>/dev/null'" | jq -r '.count // "?"' 2>/dev/null || echo "?")
+    note "  chat sessions: ${sn:-?} (a restart, part of --free forget, clears them)"
   else bad "Deployment assistant-marcus missing in $FNS"; fi
 
   title "Keycloak: Marcus's agent_tools ticks are the provisioned set (every ceiling tool he holds)"

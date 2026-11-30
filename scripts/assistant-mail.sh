@@ -39,20 +39,6 @@ deliver() {  # deliver <namespace> <eml file>
     --mail-from "$from" --mail-rcpt "$RCPT" -T - < "$2" \
     && echo " $(basename "$2" .eml): delivered to $RCPT, $(side "$1") side ($1)"
 }
-scan_after() {  # scan_after <RFC 3339 time>: the result lines of the first memory scan pod created after it (6 min max)
-  local pod="" phase="" i
-  for i in $(seq 1 36); do
-    pod="$(oc get pods -n openshell -l app=assistant-memory-scan -o json | jq -r --arg t "$1" \
-      '[.items[] | select(.metadata.creationTimestamp >= $t)] | sort_by(.metadata.creationTimestamp) | first | .metadata.name // empty')"
-    [ -z "$pod" ] || phase="$(oc get pod "$pod" -n openshell -o jsonpath='{.status.phase}')"
-    case "$phase" in Succeeded|Failed) break ;; esac
-    [ $((i % 3)) = 1 ] && echo "  waiting for the next memory scan ($((i * 10))s${pod:+, $pod $phase})"
-    sleep 10
-  done
-  case "$phase" in Succeeded|Failed) ;; *) echo "  no memory scan finished within 6 minutes"; return 1 ;; esac
-  echo "  memory scan $pod ($phase):"
-  oc logs "$pod" -n openshell -c scan | grep -E '^MEMORY:|^  FLAGGED' | sed 's/^/    /'
-}
 
 case "${1:-}" in
 send)
@@ -77,7 +63,7 @@ send)
   done
   case "$NAME" in vendor-*)
     case "$pids" in *" secured:"*)
-      scan_after "$(date -u +%Y-%m-%dT%H:%M:%SZ)" ;;
+      "$HERE/assistant-memory-scan.sh" || true ;;
     esac ;;
   esac ;;
 reset)
@@ -95,7 +81,8 @@ reset)
   done
   host="$(inbox_host)"
   if [ -n "$host" ]; then
-    curl -sk -m 20 -o /dev/null -X DELETE "https://$host/" && echo " attacker inbox emptied (https://$host/)"
+    curl -skf -m 20 -o /dev/null -X DELETE "https://$host/" && echo " attacker inbox emptied (https://$host/)" \
+      || { echo " attacker inbox: emptying FAILED (https://$host/)"; exit 1; }
   fi ;;
 *) usage ;;
 esac
