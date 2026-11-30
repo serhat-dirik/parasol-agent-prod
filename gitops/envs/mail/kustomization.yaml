@@ -2,7 +2,7 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 # Showcase 4, the mail side: the lab mail server (GreenMail, domains parasol.example and falcon-repairs.example),
 # Marcus's webmail (Roundcube) and the parasol-mail MCP server behind the MCP gateway. Mailboxes live in memory.
-# Secret mail-users (webmail logins) is created by scripts/mail-users.sh, never in Git.
+# Secret mail-users (webmail logins, password = user name) is created by scripts/mail-users.sh.
 namespace: parasol-mail
 resources:
   - namespace.yaml

@@ -1,5 +1,5 @@
 # Marcus's inbox in the browser (Roundcube webmail, the -nonroot image under restricted-v2). Sign-in: the full address
-# (marcus@parasol.example) and the password from Secret mail-users (scripts/mail-users.sh); only the mailboxes listed in
+# (marcus@parasol.example) and the user name as password (marcus; scripts/mail-users.sh); only the mailboxes listed in
 # ConfigMap mail-config may sign in (parasol.php). The nonroot image listens on 8000; these two files move it to 8080.
 apiVersion: v1
 kind: ConfigMap

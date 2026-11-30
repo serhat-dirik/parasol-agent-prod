@@ -1,10 +1,8 @@
 #!/usr/bin/env bash
 # Idempotent: the webmail logins of the lab mail server, Secret mail-users in parasol-mail, one key per mailbox of
-# ConfigMap mail-config (key users in gitops/envs/mail/kustomization.yaml, the one list), password generated here once,
-# never printed or committed. Keys for new mailboxes are added, keys for removed ones dropped; restart GreenMail after a
-# change (oc rollout restart deploy/greenmail -n parasol-mail). The login is the full address (marcus@parasol.example).
-# Show one when needed, in the cluster only:
-#   oc extract secret/mail-users -n parasol-mail --keys=marcus --to=-
+# ConfigMap mail-config (key users in gitops/envs/mail/kustomization.yaml, the one list). Demo logins: the password is
+# the user name (marcus@parasol.example / marcus), like the realm parasol personas. Keys for new mailboxes are added,
+# changed values reset, keys for removed ones dropped; GreenMail is restarted after a change.
 # Nothing else uses these: the parasol-mail MCP server and the scripts reach the mailboxes without them.
 set -euo pipefail
 ns=parasol-mail
@@ -14,18 +12,13 @@ print(" ".join(l.split("=", 1)[1].replace(",", " ") for g in k["configMapGenerat
                for l in g["literals"] if l.startswith("users=")))' "$(dirname "$0")/../gitops/envs/mail/kustomization.yaml")
 [ -n "$users" ] || { echo "no mailboxes listed in gitops/envs/mail/kustomization.yaml (mail-config users)"; exit 1; }
 oc get ns "$ns" >/dev/null 2>&1 || oc create ns "$ns" >/dev/null
-if ! oc get secret mail-users -n "$ns" >/dev/null 2>&1; then
-  args=()
-  for u in $users; do args+=(--from-literal="$u=$(openssl rand -hex 12)"); done
-  oc -n "$ns" create secret generic mail-users "${args[@]}" >/dev/null
-  echo "mail-users created in $ns: $users"
-  exit 0
+args=(); for u in $users; do args+=(--from-literal="$u=$u"); done
+new=$(oc -n "$ns" create secret generic mail-users "${args[@]}" --dry-run=client -o json | jq -c .data)
+old=$(oc get secret mail-users -n "$ns" -o json 2>/dev/null | jq -c .data || true)
+if [ "$new" = "$old" ]; then echo "mail-users in $ns: $users (password = user name)"; exit 0; fi
+oc -n "$ns" create secret generic mail-users "${args[@]}" --dry-run=client -o yaml | oc apply -f - >/dev/null
+echo "mail-users in $ns: $users (password = user name)"
+if oc get deploy greenmail -n "$ns" >/dev/null 2>&1; then
+  oc rollout restart deploy/greenmail -n "$ns" >/dev/null && oc rollout status deploy/greenmail -n "$ns" --timeout=180s >/dev/null
+  echo "greenmail restarted (mailboxes are in memory: they start empty)"
 fi
-have=$(oc get secret mail-users -n "$ns" -o json | jq -r '.data | keys[]')
-for u in $users; do
-  grep -qx "$u" <<<"$have" || { oc -n "$ns" patch secret mail-users --type merge -p "{\"stringData\":{\"$u\":\"$(openssl rand -hex 12)\"}}" >/dev/null; echo "mail-users: added $u"; }
-done
-for k in $have; do
-  case " $users " in *" $k "*) ;; *) oc -n "$ns" patch secret mail-users --type json -p "[{\"op\":\"remove\",\"path\":\"/data/$k\"}]" >/dev/null; echo "mail-users: dropped $k";; esac
-done
-echo "mail-users in $ns: $users"

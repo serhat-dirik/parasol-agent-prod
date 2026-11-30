@@ -108,7 +108,7 @@ for ns in parasol-free parasol-secured; do   # parasol-secured's is replaced by 
 done
 oc -n parasol-secured delete secret agent-service-identity --ignore-not-found >/dev/null   # retired dev/dev service identity
 scripts/knowledge-base-db.sh   # knowledge-base database credentials per environment (generated once, never printed)
-scripts/mail-users.sh   # webmail logins of the demo users on the lab mail server (generated once, never printed)
+scripts/mail-users.sh   # webmail logins of the demo users on the lab mail server (password = user name)
 # OpenShell supervisors re-originate TLS: they trust the cluster's service CA (in-cluster MaaS) through this ConfigMap
 # (key ca.crt, gitops/platform/openshell/values.yaml); the gateway pod waits for it.
 oc get ns openshell >/dev/null 2>&1 || oc create ns openshell >/dev/null
