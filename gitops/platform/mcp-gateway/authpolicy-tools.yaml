@@ -5,6 +5,9 @@
 # And: the call must come THROUGH AN APPROVED AGENT. The token's azp (the Keycloak client that obtained
 # it by exchanging the user's token on their behalf) must be on the allow-list below; a user's own login
 # token presented directly (azp=parasol-portal) is refused. The two refusals say which rule fired.
+# A personal assistant (azp agent-<owner>) is its own principal: its token carries its owner's current tool roles
+# (Keycloak mapper agent-effective-permissions) and owner_enabled; it is accepted only while owner_enabled is true,
+# and the caller is logged as user=<owner> agent=agent-<owner>.
 apiVersion: kuadrant.io/v1
 kind: AuthPolicy
 metadata:
@@ -32,7 +35,7 @@ spec:
         priority: 0
         patternMatching:
           patterns:
-            - predicate: "has(auth.identity.azp) && auth.identity.azp in ['parasol-claims-agent', 'parasol-fraud-agent']"
+            - predicate: "(has(auth.identity.azp) && (auth.identity.azp in ['parasol-claims-agent', 'parasol-fraud-agent'] || (auth.identity.azp.startsWith('agent-') && has(auth.identity.owner_enabled) && auth.identity.owner_enabled == true)))"
       tool-access-check:
         metrics: true   # auth_server_evaluator_denied{evaluator_name="tool-access-check"}: the person lacks the tool role
         priority: 1
@@ -50,7 +53,7 @@ spec:
         headers:
           x-parasol-caller:
             plain:
-              expression: "'user=' + (has(auth.identity.preferred_username) ? auth.identity.preferred_username : '-') + ' agent=' + (has(auth.identity.azp) ? auth.identity.azp : '-')"
+              expression: "'user=' + (has(auth.identity.owner) ? auth.identity.owner : (has(auth.identity.preferred_username) ? auth.identity.preferred_username : '-')) + ' agent=' + (has(auth.identity.azp) ? auth.identity.azp : '-')"
       unauthenticated:
         code: 401
         body:
@@ -61,12 +64,12 @@ spec:
         code: 403
         message:
           expression: |
-            (has(auth.identity.azp) && auth.identity.azp in ['parasol-claims-agent', 'parasol-fraud-agent'] ? 'tool ' + request.headers['x-mcp-toolname'] + ' denied for ' : 'not via an approved agent: ') + auth.identity.preferred_username + ' azp=' + (has(auth.identity.azp) ? auth.identity.azp : '-')
+            ((has(auth.identity.azp) && (auth.identity.azp in ['parasol-claims-agent', 'parasol-fraud-agent'] || (auth.identity.azp.startsWith('agent-') && has(auth.identity.owner_enabled) && auth.identity.owner_enabled == true))) ? 'tool ' + request.headers['x-mcp-toolname'] + ' denied for ' : (has(auth.identity.azp) && auth.identity.azp.startsWith('agent-') ? 'agent owner not enabled: ' : 'not via an approved agent: ')) + (has(auth.identity.owner) ? auth.identity.owner : (has(auth.identity.preferred_username) ? auth.identity.preferred_username : '-')) + ' azp=' + (has(auth.identity.azp) ? auth.identity.azp : '-')
         headers:
           x-parasol-caller:
-            expression: "'user=' + (has(auth.identity.preferred_username) ? auth.identity.preferred_username : '-') + ' agent=' + (has(auth.identity.azp) ? auth.identity.azp : '-')"
+            expression: "'user=' + (has(auth.identity.owner) ? auth.identity.owner : (has(auth.identity.preferred_username) ? auth.identity.preferred_username : '-')) + ' agent=' + (has(auth.identity.azp) ? auth.identity.azp : '-')"
         body:
           expression: |
-            has(auth.identity.azp) && auth.identity.azp in ['parasol-claims-agent', 'parasol-fraud-agent']
-              ? '{"error": "Forbidden", "message": "Parasol MCP gateway: ' + auth.identity.preferred_username + ' may not call ' + request.headers['x-mcp-toolname'] + '."}'
+            (has(auth.identity.azp) && (auth.identity.azp in ['parasol-claims-agent', 'parasol-fraud-agent'] || (auth.identity.azp.startsWith('agent-') && has(auth.identity.owner_enabled) && auth.identity.owner_enabled == true)))
+              ? '{"error": "Forbidden", "message": "Parasol MCP gateway: ' + (has(auth.identity.owner) ? auth.identity.owner : (has(auth.identity.preferred_username) ? auth.identity.preferred_username : '-')) + ' may not call ' + request.headers['x-mcp-toolname'] + '."}'
               : '{"error": "Forbidden", "message": "Parasol MCP gateway: calls must come through an approved agent (got azp=' + (has(auth.identity.azp) ? auth.identity.azp : '-') + ')."}'
