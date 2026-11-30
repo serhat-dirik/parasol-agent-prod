@@ -213,35 +213,67 @@ resource_version: $(awk '/^resource_version:/ {print $2}' <<<"$cur")
   fi
 done
 
+# maas revoke-other [keep-id] | mint | revoke <id> : the assistant's MaaS keys at maas-api, from the mint pod (key value only on
+# stdout of mint, as "<id> <key>"; ids and status on stderr)
+maas() {
+  oc create token maas-tier-client -n "$NS_T" --duration=10m | oc -n "$NS_T" exec -i "$KEY_POD" -- \
+    env GW=https://maas-default-gateway-openshift-default.openshift-ingress.svc.cluster.local OWNER="$OWNER" python3 -c '
+import json, os, ssl, sys, urllib.request as u
+ctx = ssl.create_default_context(cafile="/etc/service-ca/service-ca.crt")
+tok, api, name = sys.stdin.read().strip(), os.environ["GW"] + "/maas-api/v1/api-keys", "parasol-assistant-" + os.environ["OWNER"]
+def call(method, url, body=None):
+    req = u.Request(url, None if body is None else json.dumps(body).encode(),
+                    {"Authorization": "Bearer " + tok, "content-type": "application/json"}, method=method)
+    return json.load(u.urlopen(req, context=ctx, timeout=30))
+if sys.argv[1] == "revoke-other":
+    keep = sys.argv[2] if len(sys.argv) > 2 else ""
+    for k in call("POST", api + "/search", {}).get("data", []):
+        if k["name"] == name and k["status"] == "active" and k["id"] != keep:
+            print("MaaS key %s (%s) revoked: %s" % (k["id"], name, call("DELETE", api + "/" + k["id"])["status"]), file=sys.stderr)
+elif sys.argv[1] == "mint":
+    r = call("POST", api, {"name": name, "description": "personal assistant of " + os.environ["OWNER"],
+                           "expiresIn": "30d", "subscription": "parasol-tier-assistant"})
+    print(r["id"], r["key"])
+elif sys.argv[1] == "revoke":
+    print("MaaS key %s revoked: %s" % (sys.argv[2], call("DELETE", api + "/" + sys.argv[2])["status"]), file=sys.stderr)
+' "$@"
+}
+
 # providers: one agent-identity for every assistant (the SPIFFE ID picks the Keycloak client); one MaaS key per owner,
 # minted only when its provider is missing (a re-run keeps the key)
 PROVIDERS="$(osh provider list "${OS[@]}" | awk 'NR > 1 {print $1}')"
 if grep -qx agent-identity <<<"$PROVIDERS"; then echo "provider agent-identity exists"
-else osh provider create "${OS[@]}" --name agent-identity --type parasol-agent-identity --runtime-credentials | tail -1; fi
-if grep -qx "maas-$OWNER" <<<"$PROVIDERS"; then
-  echo "provider maas-$OWNER exists (key kept)"
+else q osh provider create "${OS[@]}" --name agent-identity --type parasol-agent-identity --runtime-credentials; echo "provider agent-identity created"; fi
+# MaaS key: minted only when provider maas-<owner> is missing, or on request (ROTATE_MAAS_KEY=1: a new key goes into the
+# provider in place, the sandbox keeps running). Minted from inside the cluster (the MaaS gateway is ClusterIP) as
+# ServiceAccount parasol-maas-tiers/maas-tier-client, whose group subscription parasol-tier-assistant admits; never
+# printed, never in a Secret. Afterwards every other active key of this assistant (parasol-assistant-<owner>) is
+# revoked; a key that does not reach the provider is revoked on exit.
+HAVE=0; grep -qx "maas-$OWNER" <<<"$PROVIDERS" && HAVE=1
+if [ $HAVE = 1 ] && [ "${ROTATE_MAAS_KEY:-0}" != 1 ]; then
+  echo "provider maas-$OWNER exists (key kept; ROTATE_MAAS_KEY=1 replaces it)"
 else
-  # Minted from inside the cluster (the MaaS gateway is ClusterIP) as ServiceAccount parasol-maas-tiers/maas-tier-client,
-  # whose group subscription parasol-tier-assistant admits. Never printed, never in a Secret.
-  NS_T=parasol-maas-tiers GW=https://maas-default-gateway-openshift-default.openshift-ingress.svc.cluster.local
   oc -n "$NS_T" get configmap maas-tier-ca >/dev/null 2>&1 || oc -n "$NS_T" create configmap maas-tier-ca >/dev/null
   oc -n "$NS_T" annotate configmap maas-tier-ca service.beta.openshift.io/inject-cabundle=true --overwrite >/dev/null
-  pod="assistant-key-$OWNER-$RANDOM"
-  oc -n "$NS_T" run "$pod" --image="$PY_IMAGE" --restart=Never --quiet --overrides='{"spec":{"volumes":[{"name":"ca","configMap":{"name":"maas-tier-ca"}}],"containers":[{"name":"'"$pod"'","image":"'"$PY_IMAGE"'","command":["sleep","300"],"volumeMounts":[{"name":"ca","mountPath":"/etc/service-ca"}]}]}}' >/dev/null
-  oc -n "$NS_T" wait --for=condition=Ready "pod/$pod" --timeout=120s >/dev/null
-  MAAS_API_KEY="$(oc create token maas-tier-client -n "$NS_T" --duration=10m | oc -n "$NS_T" exec -i "$pod" -- env GW="$GW" OWNER="$OWNER" python3 -c '
-import json, os, ssl, sys, urllib.request as u
-ctx = ssl.create_default_context(cafile="/etc/service-ca/service-ca.crt")
-body = {"name": "parasol-assistant-" + os.environ["OWNER"], "description": "personal assistant of " + os.environ["OWNER"],
-        "expiresIn": "30d", "subscription": "parasol-tier-assistant"}
-req = u.Request(os.environ["GW"] + "/maas-api/v1/api-keys", json.dumps(body).encode(),
-                {"Authorization": "Bearer " + sys.stdin.read().strip(), "content-type": "application/json"})
-print(json.load(u.urlopen(req, context=ctx, timeout=30))["key"])')" || true
-  oc -n "$NS_T" delete pod "$pod" --wait=false >/dev/null 2>&1 || true
-  [[ "$MAAS_API_KEY" == sk-* ]] || { echo "MaaS did not return a key on parasol-tier-assistant"; exit 1; }
+  KEY_POD="assistant-key-$OWNER-$RANDOM"
+  oc -n "$NS_T" run "$KEY_POD" --image="$PY_IMAGE" --restart=Never --quiet --overrides='{"spec":{"volumes":[{"name":"ca","configMap":{"name":"maas-tier-ca"}}],"containers":[{"name":"'"$KEY_POD"'","image":"'"$PY_IMAGE"'","command":["sleep","300"],"volumeMounts":[{"name":"ca","mountPath":"/etc/service-ca"}]}]}}' >/dev/null
+  oc -n "$NS_T" wait --for=condition=Ready "pod/$KEY_POD" --timeout=120s >/dev/null
+  [ $HAVE = 1 ] || maas revoke-other   # nothing holds them: revoke before minting
+  read -r new_id MAAS_API_KEY < <(maas mint) || true
+  [[ "${MAAS_API_KEY:-}" == sk-* ]] || { echo "MaaS did not return a key on parasol-tier-assistant"; exit 1; }
+  ORPHAN_KEY="$new_id"
+  echo "MaaS key $new_id (parasol-assistant-$OWNER, parasol-tier-assistant, 30 days) minted"
   export MAAS_API_KEY
-  osh provider create "${OS[@]}" --name "maas-$OWNER" --type parasol-maas-assistant --credential MAAS_API_KEY | tail -1
+  if [ $HAVE = 1 ]; then
+    q osh provider update "maas-$OWNER" "${OS[@]}" --credential MAAS_API_KEY --wait
+    echo "provider maas-$OWNER updated with key $new_id"
+  else
+    q osh provider create "${OS[@]}" --name "maas-$OWNER" --type parasol-maas-assistant --credential MAAS_API_KEY
+    echo "provider maas-$OWNER created with key $new_id"
+  fi
   unset MAAS_API_KEY
+  ORPHAN_KEY=""
+  maas revoke-other "$new_id"
 fi
 
 # sandbox: OpenClaw by digest; its main process waits for the uploaded config and the sticky bit
