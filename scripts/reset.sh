@@ -51,7 +51,10 @@ fi
 if oc get ns parasol-assistants >/dev/null 2>&1; then
   if command -v openshell >/dev/null; then
     "$S/assistant-quarantine.sh" off marcus | sed 's/^/ /' || echo " assistant of marcus: quarantine off failed"
+    T="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
     "$S/assistant-night-job.sh" marcus forget | sed 's/^/ secured assistant /' || echo " secured assistant: forget failed"
+    # the start-state check reads the newest memory scan: wait for one that ran after the memory was removed
+    "$S/assistant-memory-scan.sh" "$T" | sed 's/^/ /' || echo " memory scan after the reset: not finished or failed"
   else
     echo " secured assistant: skipped (needs the openshell CLI 0.1.7 on PATH)"
   fi
