@@ -63,8 +63,12 @@ public class RecordAccess {
             return groups.contains(MANAGERS);
         }
 
+        boolean fraudReviewer() {
+            return groups.contains(FRAUD_REVIEWERS);
+        }
+
         boolean mayRead(ClaimView c) {
-            return manager() || groups.contains(FRAUD_REVIEWERS) || (name != null && name.equalsIgnoreCase(c.adjuster()));
+            return manager() || fraudReviewer() || (name != null && name.equalsIgnoreCase(c.adjuster()));
         }
     }
 

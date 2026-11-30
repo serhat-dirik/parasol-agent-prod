@@ -228,8 +228,8 @@ public class ClaimsApiResource {
 
     /**
      * The fraud-check agent records a fraud review it opened (the mail guardrail withheld a message naming this claim).
-     * Same record rule as the reads (the agent's own token reads through group fraud-reviewers); the note names the
-     * verified agent, not what the body claims. A timeline note, once per claim and session; it pays nothing.
+     * The record rule of the reads, and the caller must be in group fraud-reviewers (the fraud agent's own token); the note
+     * names the verified agent, not what the body claims. A timeline note, once per claim and session; it pays nothing.
      */
     @POST
     @Path("/{number}/fraud-review")
@@ -240,7 +240,23 @@ public class ClaimsApiResource {
         if (refused != null) {
             return refused;
         }
-        String by = access.enforced() ? access.verify(authorization).agent() : "fraud-check";
+        String by = "fraud-check";
+        if (access.enforced()) {   // reading the claim is not enough: only the fraud agent (group fraud-reviewers) writes
+            RecordAccess.Caller who = access.verify(authorization);
+            if (!who.fraudReviewer()) {
+                Span span = access.span("ui.fraud_review", null);
+                try {
+                    access.refuse(span, "ui.fraud_review", ClaimsRepository.normalize(number), who,
+                            "not in group " + RecordAccess.FRAUD_REVIEWERS);   // log line, metric, span
+                    return Response.status(Response.Status.FORBIDDEN).entity(Map.of("error", "not_fraud_reviewer", "message",
+                            "Access denied: only the fraud-check agent (group " + RecordAccess.FRAUD_REVIEWERS
+                                    + ") records a fraud review.")).build();
+                } finally {
+                    span.end();
+                }
+            }
+            by = who.agent();
+        }
         String note = body == null ? null : body.get("note");
         note = "Fraud review opened by " + by + (note == null || note.isBlank() ? "." : ": " + note);
         return payouts.fraudReview(number, note.length() > 255 ? note.substring(0, 254) + "…" : note)   // column size

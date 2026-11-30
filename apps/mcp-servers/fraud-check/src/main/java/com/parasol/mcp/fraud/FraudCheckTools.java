@@ -90,8 +90,9 @@ public class FraudCheckTools {
      * Secured: read the claim and its documents through the MCP gateway as THIS agent, never directly.
      * With a caller's token: on behalf of that user (claims agent -> fraud agent -> tools). Without one: the
      * mail guardrail's fraud review (NeMo, which has no user, calls the fraud-check Service directly), so the
-     * agent acts as itself (sub = its service account, claim reads by Keycloak group fraud-reviewers) and
-     * records the review on the claim's timeline. The verdict's risk level is on the span (fraud.risk).
+     * agent acts as itself (sub = its service account, claim reads by Keycloak group fraud-reviewers),
+     * records the review on the claim's timeline and answers with the risk level only. The level is on the span
+     * (fraud.risk) either way.
      */
     String viaGateway(String claimNumber, String auth, HttpServerRequest req) {
         boolean own = auth == null || !auth.startsWith("Bearer ");
@@ -109,10 +110,15 @@ public class FraudCheckTools {
             Matcher risk = RISK.matcher(verdict + " FRAUD RISK: UNKNOWN");   // a verdict without a level counts as UNKNOWN
             risk.find();
             span.setAttribute("fraud.risk", risk.group(1));
-            if (own) {
+            if (!own) {
+                return verdict;
+            }
+            // No caller identity: whoever reached this Service gets the level only (the guardrail logs just that),
+            // never the claim amount or the findings, which this agent reads with its own read-all rights.
+            if (!DISABLED.equals(verdict)) {   // switched off: no note on the claim either
                 recordReview(claimNumber, subject, risk.group(1));
             }
-            return verdict;
+            return "FRAUD RISK: " + risk.group(1) + ".";
         } finally {
             span.end();
         }

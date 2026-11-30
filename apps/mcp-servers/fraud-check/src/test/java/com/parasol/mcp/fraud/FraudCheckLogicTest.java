@@ -1,6 +1,7 @@
 package com.parasol.mcp.fraud;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
@@ -102,6 +103,10 @@ class FraudCheckLogicTest {
 
     /** A fraud-check wired for the secured path: claim CLM-1004, documents refused by the gateway (REVIEW). */
     static FraudCheckTools reviewing(List<String> log, Span[] span) {
+        return reviewing(log, span, "exchanged");
+    }
+
+    static FraudCheckTools reviewing(List<String> log, Span[] span, String exchangeResult) {
         FraudCheckTools tools = new FraudCheckTools();
         tools.inflationThreshold = 1.5;
         tools.gateway = new GatewayTools() {
@@ -114,7 +119,7 @@ class FraudCheckLogicTest {
             @Override
             public String onBehalfOf(String subjectToken) {
                 log.add("exchange " + subjectToken);
-                return "exchanged";
+                return exchangeResult;
             }
 
             @Override
@@ -159,12 +164,31 @@ class FraudCheckLogicTest {
         List<String> log = new java.util.ArrayList<>();
         Span[] span = new Span[1];
         String verdict = reviewing(log, span).viaGateway("CLM-1004", null, null);
-        assertTrue(verdict.startsWith("FRAUD RISK: REVIEW."), verdict);
+        assertEquals("FRAUD RISK: REVIEW.", verdict);   // the level only: no amount, no findings for an anonymous caller
         assertEquals("own token", log.get(0));
         assertEquals("exchange own", log.get(1));
         assertEquals(3, log.size(), log.toString());
         assertTrue(log.get(2).startsWith("timeline CLM-1004 Bearer own FRAUD RISK: REVIEW."), log.get(2));
         assertEquals("REVIEW", ((ReadableSpan) span[0]).getAttribute(AttributeKey.stringKey("fraud.risk")));
+    }
+
+    /** A non-Bearer Authorization is no caller identity either: the same own-token path, the level only. */
+    @Test
+    void basicAuthorizationGetsTheLevelOnly() {
+        List<String> log = new java.util.ArrayList<>();
+        String verdict = reviewing(log, new Span[1]).viaGateway("CLM-1004", "Basic x", null);
+        assertEquals("FRAUD RISK: REVIEW.", verdict);
+        assertFalse(verdict.contains("8400") || verdict.contains("documents"), verdict);
+        assertEquals("own token", log.get(0));
+    }
+
+    /** The agent switched off after its own token was cached: nothing is written on the claim's timeline. */
+    @Test
+    void disabledAgentWritesNoReview() {
+        List<String> log = new java.util.ArrayList<>();
+        String verdict = reviewing(log, new Span[1], GatewayTools.DISABLED).viaGateway("CLM-1004", null, null);
+        assertEquals("FRAUD RISK: UNKNOWN.", verdict);
+        assertEquals(List.of("own token", "exchange own"), log);   // no "timeline …" entry
     }
 
     /** A caller's token (Showcase 2, on behalf of a user): no own token, no timeline entry, risk still on the span. */
