@@ -1,0 +1,52 @@
+# Namespace openshell is GitOps-only: workload objects are written only by Argo CD (and the built-in controllers that
+# act for them), and pods are created only by the StatefulSet, ReplicaSet and Job controllers. No ad hoc pod, Deployment
+# or Job from a person or another service account, cluster-admin included. Keeps the gateway NetworkPolicy's pod
+# selectors (app=assistant-signin, the gateway's own labels) honest.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: openshell-namespace-workloads
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE]
+        resources: [pods]
+      - apiGroups: [apps]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE]
+        resources: [deployments, replicasets, statefulsets, daemonsets]
+      - apiGroups: [batch]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE]
+        resources: [jobs, cronjobs]
+  variables:
+    - name: allowed
+      expression: >-
+        request.resource.resource == 'pods'
+        ? ['system:serviceaccount:kube-system:statefulset-controller',
+           'system:serviceaccount:kube-system:replicaset-controller',
+           'system:serviceaccount:kube-system:job-controller']
+        : ['system:serviceaccount:openshift-gitops:openshift-gitops-argocd-application-controller',
+           'system:serviceaccount:kube-system:deployment-controller',
+           'system:serviceaccount:kube-system:generic-garbage-collector']
+  validations:
+    - expression: request.userInfo.username in variables.allowed
+      messageExpression: >-
+        'namespace openshell: workloads come from Argo CD only; refused ' + request.resource.resource
+        + ' for ' + request.userInfo.username
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: openshell-namespace-workloads
+spec:
+  policyName: openshell-namespace-workloads
+  validationActions: [Deny]
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: openshell

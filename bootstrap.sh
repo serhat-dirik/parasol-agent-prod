@@ -108,6 +108,12 @@ for ns in parasol-free parasol-secured; do   # parasol-secured's is replaced by 
 done
 oc -n parasol-secured delete secret agent-service-identity --ignore-not-found >/dev/null   # retired dev/dev service identity
 scripts/knowledge-base-db.sh   # knowledge-base database credentials per environment (generated once, never printed)
+# OpenShell supervisors re-originate TLS: they trust the cluster's service CA (in-cluster MaaS) through this ConfigMap
+# (key ca.crt, gitops/platform/openshell/values.yaml); the gateway pod waits for it.
+oc get ns openshell >/dev/null 2>&1 || oc create ns openshell >/dev/null
+for i in $(seq 1 30); do   # the service CA ConfigMap appears in a new namespace within seconds
+  svc_ca=$(oc get cm openshift-service-ca.crt -n openshell -o jsonpath='{.data.service-ca\.crt}' 2>/dev/null || true); [ -n "$svc_ca" ] && break; sleep 2; done
+oc -n openshell create configmap openshell-destination-ca --from-literal=ca.crt="$svc_ca" --dry-run=client -o yaml | oc apply -f - >/dev/null
 scripts/maas-ext-model-secrets.sh   # upstream keys: agent model <- AGENT_KEY, guard model <- GUARD_KEY, judge <- JUDGE_KEY, assistant <- ASSISTANT_KEY
 ns=redhat-ai-gateway-infra   # MaaS API database (gitops/platform/rhoai/maas-db.yaml): password generated once, never printed
 if ! oc get secret maas-postgres -n $ns >/dev/null 2>&1; then

@@ -1,0 +1,93 @@
+# Workspace namespaces (every namespace labelled openshell.ai/workspace=true): only the OpenShell gateway
+# (supervisor pods) and the Agent Sandbox controller (workload pods, from the gateway's Sandbox CR) may create or
+# change pods, and a new pod's images must be in the digest allow-list. Applies to every requester, cluster-admin
+# included. UPDATE: also the garbage collector (ownerReference/finalizer clean-up); images must stay unchanged or be allowed.
+# One exception: the workspace sticky-bit fixer Job (isFixerPod).
+# Bound by label, not by name: the gateway NetworkPolicy trusts the supervisor label in every workspace namespace.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: agent-namespace-pods
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  variables:
+    - name: creators
+      expression: >-
+        ['system:serviceaccount:openshell:openshell',
+         'system:serviceaccount:agent-sandbox-system:agent-sandbox-controller']
+    - name: updaters
+      expression: "['system:serviceaccount:kube-system:generic-garbage-collector']"
+    - name: allowedImages
+      expression: >-
+        ['quay.io/opendatahub/odh-openshell-supervisor@sha256:35439d54c17e032cd7600cb9e7472e574cdbc2ec9d69b053d3ff95c6edd173e2',
+         'quay.io/opendatahub/odh-openshell-sandbox@sha256:41fe73268786ed96a609b949feb22ea5457a7158c5858cba4925171ceb8169e8',
+         'ghcr.io/openclaw/openclaw@sha256:00929d7ac24933c827524f6c8ef69b30cc2196afee91266a3c4ad95f16cb7300']
+    # The workspace sticky-bit fixer Job. Only the Job controller, only for pods that run as SA
+    # ws-fixer, belong to a Job named workspace-sticky-*, and contain nothing but the fixer image (by digest) running the fixed chmod command.
+    - name: isFixerPod
+      expression: >-
+        request.userInfo.username == 'system:serviceaccount:kube-system:job-controller'
+        && object.spec.serviceAccountName == 'ws-fixer'
+        && has(object.metadata.labels)
+        && object.metadata.labels.exists(k, k == 'batch.kubernetes.io/job-name')
+        && object.metadata.labels['batch.kubernetes.io/job-name'].startsWith('workspace-sticky-')
+        && object.spec.containers.all(c, c.image == 'registry.access.redhat.com/ubi9/ubi-minimal@sha256:08d4c70f1baf6537a0728656cf7942d561e74a35916509d205b6519861266352')
+        && object.spec.containers.all(c, has(c.command) && c.command == ['sh', '-c', "chmod +t /ws && stat -c '%a %u %g' /ws"] && !has(c.args))
+        && !has(object.spec.initContainers) && !has(object.spec.ephemeralContainers)
+    - name: images
+      expression: >-
+        object.spec.containers.map(c, c.image)
+        + (has(object.spec.initContainers) ? object.spec.initContainers.map(c, c.image) : [])
+        + (has(object.spec.ephemeralContainers) ? object.spec.ephemeralContainers.map(c, c.image) : [])
+    - name: oldImages
+      expression: >-
+        request.operation != 'UPDATE' ? [] :
+        oldObject.spec.containers.map(c, c.image)
+        + (has(oldObject.spec.initContainers) ? oldObject.spec.initContainers.map(c, c.image) : [])
+        + (has(oldObject.spec.ephemeralContainers) ? oldObject.spec.ephemeralContainers.map(c, c.image) : [])
+  validations:
+    - expression: >-
+        request.userInfo.username in variables.creators
+        || (request.operation == 'UPDATE' && request.userInfo.username in variables.updaters)
+        || variables.isFixerPod
+      messageExpression: >-
+        'agent namespace: only the OpenShell gateway and the Agent Sandbox controller may create or change pods here; refused for '
+        + request.userInfo.username
+      reason: Forbidden
+    - expression: >-
+        (request.operation == 'UPDATE' && variables.images == variables.oldImages)
+        || variables.images.all(i, i in variables.allowedImages)
+        || variables.isFixerPod
+      messageExpression: >-
+        'agent namespace: image not in the allowed digest list: '
+        + variables.images.filter(i, !(i in variables.allowedImages)).join(', ')
+      reason: Forbidden
+    # The per-sandbox SPIFFE ID goes to pods labelled as supervisors: only the gateway may create one (the Agent Sandbox
+    # controller renders workload pods from a Sandbox CR's template, which must not be able to claim that label).
+    - expression: >-
+        !(has(object.metadata.labels) && object.metadata.labels.exists(k, k == 'openshell.ai/boundary-role')
+          && object.metadata.labels['openshell.ai/boundary-role'] == 'supervisor')
+        || request.userInfo.username == 'system:serviceaccount:openshell:openshell'
+        || (request.operation == 'UPDATE' && has(oldObject.metadata.labels)
+            && oldObject.metadata.labels.exists(k, k == 'openshell.ai/boundary-role')
+            && oldObject.metadata.labels['openshell.ai/boundary-role'] == 'supervisor')
+      messageExpression: "'agent namespace: only the OpenShell gateway may create supervisor pods; refused for ' + request.userInfo.username"
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: agent-namespace-pods-workspaces
+spec:
+  policyName: agent-namespace-pods
+  validationActions: [Deny]
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        openshell.ai/workspace: "true"

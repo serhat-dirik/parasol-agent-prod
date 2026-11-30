@@ -1,0 +1,35 @@
+# Workspace namespaces: Sandbox CRs (the template the Agent Sandbox controller turns into pods) only from the
+# OpenShell gateway; the controller and the garbage collector may update them (finalizers, metadata).
+# Status is a subresource and is not matched.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: agent-namespace-sandboxes
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [agents.x-k8s.io]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE]
+        resources: [sandboxes, sandboxtemplates, sandboxclaims, sandboxwarmpools]
+  validations:
+    - expression: >-
+        request.userInfo.username == 'system:serviceaccount:openshell:openshell'
+        || (request.operation == 'UPDATE' && request.userInfo.username in
+            ['system:serviceaccount:agent-sandbox-system:agent-sandbox-controller',
+             'system:serviceaccount:kube-system:generic-garbage-collector'])
+      messageExpression: "'agent namespace: only the OpenShell gateway may create or change sandboxes; refused for ' + request.userInfo.username"
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: agent-namespace-sandboxes-workspaces
+spec:
+  policyName: agent-namespace-sandboxes
+  validationActions: [Deny]
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        openshell.ai/workspace: "true"

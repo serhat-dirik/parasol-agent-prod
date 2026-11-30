@@ -1,0 +1,83 @@
+# OpenShell platform (Showcase 4), three Applications:
+#  - platform-openshell: gitops/platform/openshell (Agent Sandbox operator, namespaces, private-gateway NetworkPolicy,
+#    admission policies, per-sandbox ClusterSPIFFEID, RBAC)
+#  - platform-openshell-gateway: the gateway Helm chart 0.1.7 from ghcr.io (OCI), values from this repository
+#  - platform-openshell-workspace: the workspace Helm chart 0.1.7 in parasol-assistants
+# Order: the gateway chart fails to render (agentSandbox preflight) until the operator serves agents.x-k8s.io, and
+# Argo CD retries on every refresh, so the operator always comes first.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: platform-openshell
+  namespace: openshift-gitops
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  project: parasol
+  destination: {server: https://kubernetes.default.svc, namespace: openshell}
+  source:
+    repoURL: ${REPO_URL}
+    targetRevision: ${REPO_REVISION}
+    path: gitops/platform/openshell
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+    syncOptions: [ServerSideApply=true]
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: platform-openshell-gateway
+  namespace: openshift-gitops
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  project: parasol
+  destination: {server: https://kubernetes.default.svc, namespace: openshell}
+  sources:
+    - repoURL: ghcr.io/nvidia/openshell
+      chart: helm-chart
+      targetRevision: 0.1.7
+      helm:
+        releaseName: openshell
+        valueFiles: [$values/gitops/platform/openshell/values.yaml]
+        parameters:
+          - {name: server.oidc.issuer, value: "https://sso.apps.${CLUSTER_DOMAIN}/realms/parasol"}
+    - repoURL: ${REPO_URL}
+      targetRevision: ${REPO_REVISION}
+      ref: values
+  # The chart generates the credential-storage key-encryption key with randBytes when it cannot look the Secret up
+  # (Argo CD renders without lookup): keep the key it was created with.
+  ignoreDifferences:
+    - {kind: Secret, name: openshell-credential-storage-key-encryption-key, jsonPointers: [/data]}
+    # API server defaults in the (immutable) volumeClaimTemplates that the chart does not render
+    - group: apps
+      kind: StatefulSet
+      name: openshell
+      jqPathExpressions:
+        - .spec.volumeClaimTemplates[]?.apiVersion
+        - .spec.volumeClaimTemplates[]?.kind
+        - .spec.volumeClaimTemplates[]?.status
+        - .spec.volumeClaimTemplates[]?.spec.volumeMode
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+    syncOptions: [RespectIgnoreDifferences=true, ServerSideApply=true]
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: platform-openshell-workspace
+  namespace: openshift-gitops
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  project: parasol
+  destination: {server: https://kubernetes.default.svc, namespace: parasol-assistants}
+  source:
+    repoURL: ghcr.io/nvidia/openshell
+    chart: openshell-workspace
+    targetRevision: 0.1.7
+    helm:
+      releaseName: openshell-workspace
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+    syncOptions: [ServerSideApply=true]

@@ -98,4 +98,30 @@ for s in basic profile email roles; do
   curl -sk "${AUTH[@]}" -X PUT "$API/clients/$SAC/default-client-scopes/$SID" -o /dev/null \
     -w "security-admin-console scope $s http=%{http_code}\n"
 done
+# --- OpenShell CLI sign-in (gateway OIDC, gitops/platform/openshell/values.yaml) -----------------------------------
+# Public client openshell-cli: browser login with PKCE S256 on a loopback callback, or the device grant; no secret.
+# Access tokens carry aud=openshell-cli; the gateway gives admin access to client role openshell-admin (held by the
+# realm admin) and user access to openshell-user (held by nobody): personas sign in but are refused.
+OCID="$(curl -sk "${AUTH[@]}" -G "$API/clients" --data-urlencode "clientId=openshell-cli" | jq -r '.[0].id // empty')"
+if [ -z "$OCID" ]; then
+  curl -sk "${AUTH[@]}" -X POST "$API/clients" -H 'Content-Type: application/json' -d '{
+    "clientId":"openshell-cli","name":"OpenShell CLI (admin)","enabled":true,"protocol":"openid-connect",
+    "publicClient":true,"standardFlowEnabled":true,"directAccessGrantsEnabled":false,"serviceAccountsEnabled":false,
+    "implicitFlowEnabled":false,"redirectUris":["http://127.0.0.1/*","http://localhost/*"],"webOrigins":[],
+    "attributes":{"pkce.code.challenge.method":"S256","oauth2.device.authorization.grant.enabled":"true"},
+    "protocolMappers":[{"name":"audience-openshell-cli","protocol":"openid-connect","protocolMapper":"oidc-audience-mapper",
+      "config":{"included.client.audience":"openshell-cli","access.token.claim":"true","id.token.claim":"false"}}]}' \
+    -o /dev/null -w "create client openshell-cli http=%{http_code}\n"
+  OCID="$(curl -sk "${AUTH[@]}" -G "$API/clients" --data-urlencode "clientId=openshell-cli" | jq -r '.[0].id // empty')"
+else
+  echo "client openshell-cli exists ($OCID)"
+fi
+[ -n "$OCID" ] || { echo "missing client openshell-cli"; exit 1; }
+for r in openshell-admin openshell-user; do
+  curl -sk "${AUTH[@]}" -X POST "$API/clients/$OCID/roles" -H 'Content-Type: application/json' -d "{\"name\":\"$r\"}" \
+    -o /dev/null -w "role openshell-cli:$r http=%{http_code} (409 = exists)\n"
+done
+OA="$(curl -sk "${AUTH[@]}" "$API/clients/$OCID/roles/openshell-admin")"
+curl -sk "${AUTH[@]}" -X POST "$API/users/$AID/role-mappings/clients/$OCID" -H 'Content-Type: application/json' \
+  -d "[$OA]" -o /dev/null -w "admin -> openshell-cli:openshell-admin http=%{http_code}\n"
 echo "DONE"

@@ -1,0 +1,29 @@
+# One SPIFFE ID per OpenShell sandbox: spiffe://parasol-demo/ns/parasol-assistants/sandbox/<owner> (sandbox name = owner).
+# Matches only OpenShell supervisor pods (labels set by the gateway; the admission policy lets only the gateway create
+# supervisor-labelled pods) in parasol-assistants. The sandbox name comes from the pod's ownerReference (the Sandbox CR
+# the gateway created); a pod not owned by a Sandbox renders an empty name, an invalid ID, so no entry.
+# Not a fallback, so for matched pods it replaces the ZTWIM default (fallback) entry .../sa/openshell-sandbox.
+apiVersion: spire.spiffe.io/v1alpha1
+kind: ClusterSPIFFEID
+metadata:
+  name: openshell-sandbox-parasol-assistants
+spec:
+  className: zero-trust-workload-identity-manager-spire
+  hint: openshell-sandbox
+  namespaceSelector:
+    matchLabels:
+      kubernetes.io/metadata.name: parasol-assistants
+      openshell.ai/workspace: "true"
+  podSelector:
+    matchLabels:
+      openshell.ai/boundary-role: supervisor
+      openshell.ai/component: supervisor
+      openshell.ai/managed-by: openshell
+      openshell.ai/gateway-id: openshell
+  spiffeIDTemplate: >-
+    spiffe://{{ .TrustDomain }}/ns/{{ .PodMeta.Namespace }}/sandbox/{{ with index .PodMeta.OwnerReferences 0 }}{{ if eq .Kind "Sandbox" }}{{ .Name }}{{ end }}{{ end }}
+  # Attestation: the calling container must also be the Red Hat supervisor image by digest, named "supervisor"
+  # (SPIRE k8s workload attestor selectors, ANDed with the controller's namespace/pod-uid selectors).
+  workloadSelectorTemplates:
+    - "k8s:container-name:supervisor"
+    - "k8s:container-image:quay.io/opendatahub/odh-openshell-supervisor@sha256:35439d54c17e032cd7600cb9e7472e574cdbc2ec9d69b053d3ff95c6edd173e2"
