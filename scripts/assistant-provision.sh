@@ -11,34 +11,33 @@
 #    within realm role agent-ceiling, narrowed by the owner's agent_tools ticks); an audience mapper adds the MCP
 #    gateway resource (https://mcp.apps.<domain>/mcp)
 #  - its service-account user carries type=agent and owner=<owner> (admin-only attributes) and is in group agents
-#  - the owner gets the realm default roles (Account Console), and the agent_tools ticks start as every ceiling tool
-#    the owner holds (only when the owner has none yet)
-# Needs scripts/agent-clients.sh (identity provider, ceiling, user profile) and the Keycloak image with the mapper
-# (scripts/keycloak-agent-image.sh). Nothing secret is created or printed.
+#  - the owner gets account roles view-profile and manage-account (Account Console; names and email stay admin-only),
+#    and, when the client is first created, agent_tools ticks = every ceiling tool the owner holds
+# Needs scripts/agent-clients.sh (identity provider, ceiling, user profile), scripts/portal-users.sh (realm admin) and the
+# Keycloak image with the mapper (scripts/keycloak-agent-image.sh). Nothing secret is created or printed.
 set -euo pipefail
 OWNER="${1:?usage: $0 <owner username>}"
 case "$OWNER" in *[!a-z0-9.-]*) echo "owner must be a lowercase username (a-z 0-9 . -)"; exit 2;; esac
 CLIENT="agent-$OWNER"
 SPIFFE_ID="spiffe://parasol-demo/ns/parasol-assistants/sandbox/$OWNER"
 
-# shellcheck source=keycloak-admin.sh
-. "$(dirname "$0")/keycloak-admin.sh"   # KC_USER / KC_PASS
-
 DOMAIN="$(oc get ingresses.config/cluster -o jsonpath='{.spec.domain}')"
 KC="https://sso.${DOMAIN}"
 API="$KC/admin/realms/parasol"
 
-# The master realm's admin token lives about a minute: kc() takes a new one after 45 s.
+# Realm parasol's own administrator (admin/admin, realm-management realm-admin, scripts/portal-users.sh), never the
+# master realm. Login form and bearer go through stdin and a 0600 header file, not the command line.
+HDR="$(mktemp)"; chmod 600 "$HDR"; trap 'rm -f "$HDR"' EXIT
 admin_token() {
-  TOKEN="$(curl -sk "$KC/realms/master/protocol/openid-connect/token" \
-    -d grant_type=password -d client_id=admin-cli \
-    --data-urlencode "username=$KC_USER" --data-urlencode "password=$KC_PASS" | jq -r .access_token)"
-  [ -n "$TOKEN" ] && [ "$TOKEN" != null ] || { echo "failed to get admin token"; exit 1; }
-  AUTH=(-H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json')
+  local t
+  t="$(printf 'grant_type=password&client_id=admin-cli&username=admin&password=admin' \
+    | curl -sk "$KC/realms/parasol/protocol/openid-connect/token" --data-binary @- | jq -r .access_token)"
+  [ -n "$t" ] && [ "$t" != null ] || { echo "failed to get a realm parasol admin token (user admin, scripts/portal-users.sh)"; exit 1; }
+  printf 'Authorization: Bearer %s\nContent-Type: application/json\n' "$t" > "$HDR"
   TOKEN_AT=$(date +%s)
 }
 admin_token
-kc() { [ $(( $(date +%s) - TOKEN_AT )) -lt 45 ] || admin_token; curl -sk "${AUTH[@]}" "$@"; }
+kc() { [ $(( $(date +%s) - TOKEN_AT )) -lt 240 ] || admin_token; curl -sk -H @"$HDR" "$@"; }
 cuuid() { kc -G "$API/clients" --data-urlencode "clientId=$1" | jq -r '.[0].id // empty'; }
 
 # ===== Keycloak =====
@@ -55,7 +54,9 @@ JSON="$(jq -nc --arg cid "$CLIENT" --arg o "$OWNER" --arg sub "$SPIFFE_ID" '{
     "standard.token.exchange.enabled":"false"},
   defaultClientScopes:["basic","profile"], optionalClientScopes:[]}')"
 CID="$(cuuid "$CLIENT")"
+NEW=0
 if [ -z "$CID" ]; then
+  NEW=1
   kc -X POST "$API/clients" -d "$JSON" -o /dev/null -w "client $CLIENT create http=%{http_code}\n"
   CID="$(cuuid "$CLIENT")"
 else
@@ -106,13 +107,15 @@ GID="$(kc -G "$API/groups" --data-urlencode search=agents --data-urlencode exact
 [ -n "$GID" ] || { echo "group agents missing: run scripts/agent-clients.sh"; exit 1; }
 kc -X PUT "$API/users/$SA/groups/$GID" -o /dev/null -w "$CLIENT principal in group agents http=%{http_code}\n"
 
-# --- the owner manages the ticks in the Account Console: needs the realm's default roles (account manage-account);
-#     the demo users are imported without them ---
-DR="$(kc "$API/roles/default-roles-parasol")"
-kc -X POST "$API/users/$OID/role-mappings/realm" -d "[$DR]" -o /dev/null -w "$OWNER -> default-roles-parasol (Account Console) http=%{http_code}\n"
+# --- the owner manages the ticks in the Account Console: account roles view-profile and manage-account (the demo
+#     users are imported without account roles); names and email are admin-only in the user profile ---
+ACC="$(cuuid account)"
+AR="$(for r in view-profile manage-account; do kc "$API/clients/$ACC/roles/$r"; done | jq -s -c .)"
+kc -X POST "$API/users/$OID/role-mappings/clients/$ACC" -d "$AR" -o /dev/null -w "$OWNER -> account view-profile, manage-account http=%{http_code}\n"
 
-# --- the owner's initial ticks: every ceiling tool the owner holds ---
-if [ "$(kc "$API/users/$OID" | jq '.attributes.agent_tools // [] | length')" = 0 ]; then
+# --- the owner's initial ticks, only when the assistant is created: every ceiling tool the owner holds (a re-run never
+#     re-ticks what the owner unticked) ---
+if [ "$NEW" = 1 ]; then
   HELD="$(kc "$API/roles/agent-ceiling/composites" | jq -r '.[] | select(.clientRole and (.name|startswith("tool:"))) | "\(.containerId) \(.name)"' \
     | while read -r c r; do
         kc "$API/users/$OID/role-mappings/clients/$c/composite" | jq -r --arg r "$r" '.[] | select(.name==$r) | .name | ltrimstr("tool:")'
@@ -120,6 +123,6 @@ if [ "$(kc "$API/users/$OID" | jq '.attributes.agent_tools // [] | length')" = 0
   kc "$API/users/$OID" | jq -c --argjson t "$HELD" '.attributes = ((.attributes // {}) + {agent_tools:$t})' \
     | kc -X PUT "$API/users/$OID" -d @- -o /dev/null -w "$OWNER agent_tools = $(jq -r 'join(" ")' <<<"$HELD") http=%{http_code}\n"
 else
-  echo "$OWNER agent_tools kept: $(kc "$API/users/$OID" | jq -r '.attributes.agent_tools | join(" ")')"
+  echo "$OWNER agent_tools kept: $(kc "$API/users/$OID" | jq -r '.attributes.agent_tools // [] | join(" ")')"
 fi
 echo "keycloak: $CLIENT ready (SPIFFE ID $SPIFFE_ID)"

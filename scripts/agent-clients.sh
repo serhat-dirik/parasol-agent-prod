@@ -17,6 +17,7 @@
 #  - realm events on (TOKEN_EXCHANGE etc.), so Keycloak > Events shows user + client per exchange
 #  - realm frontendUrl = the public sso URL: the issuer stays public when secured pods call Keycloak in-cluster
 #  - removes the retired 'parasol-agent' (password-grant service identity) and unused 'mcp-gateway' clients
+#  - no anonymous client registration (Trusted Hosts policy without hosts), so nobody can register an agent-* client
 #  - personal assistants (agent-<owner>, created by scripts/assistant-provision.sh): identity provider 'spiffe'
 #    (SPIRE, trust domain parasol-demo) for their sandboxes' SPIFFE IDs; realm role agent-ceiling synced from
 #    gitops/platform/keycloak/realm-import.yaml (exactly its composites); the data groups marked there with
@@ -162,6 +163,13 @@ else  # needs Keycloak feature spiffe (scripts/keycloak-agent-image.sh)
   kc -X POST "$API/identity-provider/instances" -d "$SPIFFE_IDP" -o /dev/null -w "idp spiffe create http=%{http_code}\n"
 fi
 REALM_FILE="$(dirname "$0")/../gitops/platform/keycloak/realm-import.yaml"
+if [ -z "$(kc "$API/components?type=org.keycloak.services.clientregistration.policy.ClientRegistrationPolicy" \
+  | jq -r '.[] | select(.providerId=="trusted-hosts" and .subType=="anonymous") | .id')" ]; then
+  kc -X POST "$API/components" -d "$(jq -nc '{name:"Trusted Hosts", providerId:"trusted-hosts", subType:"anonymous",
+    providerType:"org.keycloak.services.clientregistration.policy.ClientRegistrationPolicy",
+    config:{"host-sending-registration-request-must-match":["true"],"client-uris-must-match":["true"]}}')" \
+    -o /dev/null -w "anonymous client registration: Trusted Hosts policy (no hosts) http=%{http_code}\n"
+else echo "anonymous client registration: Trusted Hosts policy present"; fi
 realm_json() { python3 -c 'import json,sys,yaml; print(json.dumps(yaml.safe_load(open(sys.argv[1]))["spec"]["realm"]))' "$REALM_FILE"; }
 kc -X POST "$API/roles" -d '{"name":"agent-ceiling"}' -o /dev/null -w "role agent-ceiling http=%{http_code} (409 = exists)\n"
 kc -X PUT "$API/roles/agent-ceiling" -d "$(realm_json | jq -c '.roles.realm[] | select(.name=="agent-ceiling") | {name,description}')" \
@@ -179,13 +187,16 @@ for g in $(realm_json | jq -r '.groups[] | select(.attributes["agent-ceiling"] =
 done
 kc -X POST "$API/groups" -d '{"name":"agents"}' -o /dev/null -w "group agents http=%{http_code} (409 = exists)\n"
 TOOLS="$(kc "$API/roles/agent-ceiling/composites" | jq -c '[.[].name | select(startswith("tool:")) | ltrimstr("tool:")] | unique')"
-kc "$API/users/profile" | jq -c --argjson tools "$TOOLS" '.attributes |= ([.[] | select(.name | IN("type","owner","agent_tools") | not)] + [
+# Names and email are admin-only: claims-db matches a claim's adjuster by the token's name (and an agent's owner_name), so
+# a user must not rename herself into a colleague's claims from the Account Console.
+kc "$API/users/profile" | jq -c --argjson tools "$TOOLS" '.attributes |= ([.[] | select(.name | IN("type","owner","agent_tools") | not)
+  | if (.name | IN("username","email","firstName","lastName")) then .permissions.edit = ["admin"] else . end] + [
   {name:"type", displayName:"Principal type", multivalued:false, permissions:{view:["admin"],edit:["admin"]}},
   {name:"owner", displayName:"Agent owner (username)", multivalued:false, permissions:{view:["admin"],edit:["admin"]}},
   {name:"agent_tools", displayName:"Tools my assistant may use", multivalued:true,
    permissions:{view:["admin","user"],edit:["admin","user"]}, annotations:{inputType:"multiselect-checkboxes"},
    validations:{options:{options:$tools}}}])' \
-  | kc -X PUT "$API/users/profile" -d @- -o /dev/null -w "user profile type/owner/agent_tools (options $(jq -r 'join(" ")' <<<"$TOOLS")) http=%{http_code}\n"
+  | kc -X PUT "$API/users/profile" -d @- -o /dev/null -w "user profile: names/email admin-only, type/owner/agent_tools (options $(jq -r 'join(" ")' <<<"$TOOLS")) http=%{http_code}\n"
 # ticks outside the ceiling (a tool taken out of it) are dropped, else the owner could no longer save the form
 kc "$API/users?briefRepresentation=false&max=1000" | jq -c --argjson tools "$TOOLS" '.[] | select(.attributes.agent_tools // [] | any(IN($tools[]) | not))' \
   | while read -r u; do

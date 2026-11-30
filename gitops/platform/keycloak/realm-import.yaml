@@ -694,6 +694,14 @@ spec:
     - offline_access
     components:
       org.keycloak.services.clientregistration.policy.ClientRegistrationPolicy:
+      # No anonymous client registration (no trusted hosts): nobody can register a client, e.g. an agent-* look-alike.
+      - name: Trusted Hosts
+        providerId: trusted-hosts
+        subType: anonymous
+        subComponents: {}
+        config:
+          host-sending-registration-request-must-match: ['true']
+          client-uris-must-match: ['true']
       - name: Consent Required
         providerId: consent-required
         subType: anonymous
