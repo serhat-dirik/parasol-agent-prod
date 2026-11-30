@@ -1,7 +1,8 @@
 # Workspace namespaces (every namespace labelled openshell.ai/workspace=true): only the OpenShell gateway
 # (supervisor pods) and the Agent Sandbox controller (workload pods, from the gateway's Sandbox CR) may create or
 # change pods, and a new pod's images must be in the digest allow-list. Applies to every requester, cluster-admin
-# included. UPDATE: also the garbage collector (ownerReference/finalizer clean-up); images must stay unchanged or be allowed.
+# included, for pod updates and ephemeral containers as well. UPDATE: also the garbage collector (ownerReference/finalizer
+# clean-up); images must stay unchanged or be allowed.
 # One exception: the workspace sticky-bit fixer Job (isFixerPod).
 # Bound by label, not by name: the gateway NetworkPolicy trusts the supervisor label in every workspace namespace.
 apiVersion: admissionregistration.k8s.io/v1
@@ -15,7 +16,8 @@ spec:
       - apiGroups: [""]
         apiVersions: [v1]
         operations: [CREATE, UPDATE]
-        resources: [pods]
+        # pods/ephemeralcontainers too: an ephemeral container is an UPDATE of that subresource, not of the pod
+        resources: [pods, pods/ephemeralcontainers]
   variables:
     - name: creators
       expression: >-
