@@ -15,17 +15,19 @@
 #    and, when the client is first created, agent_tools ticks = every ceiling tool the owner holds
 #  - public client assistant-ui-<owner> (PKCE S256, no secret) for the sign-in in front of the assistant
 #    (gitops/envs/assistant-secured, Route assistant-<owner> in namespace openshell)
-# OpenShell (workspace parasol-assistants, files in gitops/envs/assistant-secured):
+# OpenShell (workspace parasol-assistants, files in gitops/envs/assistant-secured), as gateway admin without a browser
+# or a secret (scripts/openshell-login.sh: ServiceAccount openshell/openshell-provisioner -> Keycloak):
 #  - provider agent-identity (profile parasol-agent-identity): the supervisor's token grant with the sandbox SPIFFE ID,
 #    injected into MCP calls; provider maas-<owner> (profile parasol-maas-assistant): a MaaS key on subscription
-#    parasol-tier-assistant, minted here and held only by the OpenShell gateway (the sandbox sees a placeholder)
-#  - sandbox <owner> from the allowed OpenClaw digest with policy-normal (model path = ASSISTANT_MODEL_NAME), the
-#    workspace sticky-bit fixer Job when the bit is missing, the OpenClaw configuration, persona and skill catalog
-#    (uploaded when their content changed), the exposure "ui" (strip) and the night job (OpenClaw automation
-#    night-mail-check)
-# Needs scripts/agent-clients.sh (identity provider, ceiling, user profile), scripts/portal-users.sh (realm admin), the
-# Keycloak image with the mapper (scripts/keycloak-agent-image.sh) and the openshell CLI 0.1.7 signed in to the gateway
-# (OPENSHELL_GATEWAY, default parasol; see scripts/evidence/showcase4.sh). Nothing secret is created or printed.
+#    parasol-tier-assistant, minted here and held only by the OpenShell gateway (the sandbox sees a placeholder);
+#    ROTATE_MAAS_KEY=1 puts a new key into the provider; every other key of the assistant is revoked
+#  - sandbox <owner> from the allowed OpenClaw digest with policy-normal (model path = ASSISTANT_MODEL_NAME), CronJob
+#    workspace-sticky-<owner> (the workspace sticky bit at every start), the OpenClaw configuration, persona and skill
+#    catalog (uploaded when their content changed), the exposure "ui" (strip) and the night job (OpenClaw automation
+#    night-mail-check, scripts/assistant-night-job.sh)
+# Needs scripts/agent-clients.sh (identity providers, ceiling, user profile, openshell-provisioner),
+# scripts/portal-users.sh (realm admin), the Keycloak image with the mapper (scripts/keycloak-agent-image.sh) and the
+# openshell CLI 0.1.7 on PATH. Nothing secret is created or printed.
 set -euo pipefail
 OWNER="${1:?usage: $0 <owner username>}"
 case "$OWNER" in *[!a-z0-9.-]*) echo "owner must be a lowercase username (a-z 0-9 . -)"; exit 2;; esac
@@ -280,53 +282,72 @@ fi
 sed "s|/models-as-a-service/assistant-gpt-oss-120b/|/models-as-a-service/$MODEL/|" \
   "$REPO/gitops/platform/openshell/policy-normal.yaml" > "$TMP/policy-normal.yaml"
 state() { osh sandbox list "${OS[@]}" 2>/dev/null | awk -v n="$SBX" '$1 == n {print $NF}'; }
-if [ -n "$(state)" ]; then
+if [ "$(state)" = Stopped ]; then
+  q osh sandbox start "$SBX" "${OS[@]}"; echo "sandbox $SBX was stopped: started"
+elif [ -n "$(state)" ]; then
   echo "sandbox $SBX exists ($(state))"
 else
   osh sandbox create "${OS[@]}" --name "$SBX" --from "$IMAGE" --policy "$TMP/policy-normal.yaml" \
     --provider agent-identity --provider "maas-$OWNER" --no-auto-providers --cpu 1 --memory 4Gi \
     --env TMPDIR=/tmp --label "parasol.io/owner=$OWNER" --restart-policy on-failure --no-tty --detach --no-credential-warnings -- \
     sh -c 'until [ -k /sandbox ] && [ -f /sandbox/.openclaw/openclaw.json ]; do sleep 2; done; exec node /app/docker-entrypoint.mjs node /app/openclaw.mjs gateway' \
-    | grep -m1 -i created || true
+    > "$TMP/create.out" 2>&1 || { cat "$TMP/create.out"; echo "sandbox $SBX not created"; exit 1; }
+  grep -m1 -i created "$TMP/create.out" || cat "$TMP/create.out"
 fi
-for i in $(seq 1 36); do [ "$(state)" = Ready ] && break; echo "  sandbox $SBX: $(state) ($((i * 5))s)"; sleep 5; done
-[ "$(state)" = Ready ] || { echo "sandbox $SBX not Ready after 3 min"; exit 1; }
+for i in $(seq 1 60); do [ "$(state)" = Ready ] && break; echo "  sandbox $SBX: $(state) ($((i * 5))s)"; sleep 5; done
+[ "$(state)" = Ready ] || { echo "sandbox $SBX not Ready after 5 min"; exit 1; }
 
-# The workspace PVC root needs the sticky bit (OpenClaw refuses a group-writable state dir without it). Only this Job
-# shape is admitted in a workspace namespace (vap-agent-pods.yaml, isFixerPod); anyuid only while it runs.
-if sx test -k /sandbox; then
-  echo "sandbox $SBX: workspace sticky bit set"
-else
-  NODE="$(oc get pod "$SBX" -n "$WS" -o jsonpath='{.spec.nodeName}')"
-  oc get sa ws-fixer -n "$WS" >/dev/null 2>&1 || oc create sa ws-fixer -n "$WS" >/dev/null
-  oc adm policy add-scc-to-user anyuid -z ws-fixer -n "$WS" >/dev/null
-  oc delete job "workspace-sticky-$SBX" -n "$WS" --ignore-not-found >/dev/null
-  oc apply -f - >/dev/null <<YAML
+# The workspace PVC root (root:<fsGroup> 2775, kubelet fsGroup) needs the sticky bit: OpenClaw refuses a group-writable
+# ancestor without it, and its main process waits for it (entrypoint above). CronJob workspace-sticky-<owner> sets it
+# every 2 minutes: the only fixer shape admitted in a workspace namespace (vap-agent-pods.yaml, isFixerPod: job-controller,
+# SA ws-fixer, Job name workspace-sticky-*, this image and command), on the sandbox's node (RWO volume). It runs as root
+# (the only user that may chmod the volume root; ws-fixer keeps SCC anyuid, the admission policy pins image and command)
+# with the fsGroup as its group: without it chmod clears the setgid bit, and on the next sandbox start kubelet
+# (fsGroupChangePolicy OnRootMismatch) re-applies the fsGroup to the whole volume, which makes every OpenClaw directory
+# group-writable and OpenClaw refuses to start.
+oc get sa ws-fixer -n "$WS" >/dev/null 2>&1 || oc create sa ws-fixer -n "$WS" >/dev/null
+q oc adm policy add-scc-to-user anyuid -z ws-fixer -n "$WS"
+NAMEHASH="$(oc get pod "$SBX" -n "$WS" -o jsonpath='{.metadata.labels.agents\.x-k8s\.io/sandbox-name-hash}')"
+FSGROUP="$(oc get pod "$SBX" -n "$WS" -o jsonpath='{.spec.securityContext.fsGroup}')"
+[ -n "$FSGROUP" ] || { echo "sandbox pod $SBX has no fsGroup"; exit 1; }
+[ -n "$NAMEHASH" ] || { echo "sandbox pod $SBX has no agents.x-k8s.io/sandbox-name-hash label"; exit 1; }
+q oc apply -f - <<YAML
 apiVersion: batch/v1
-kind: Job
-metadata: {name: workspace-sticky-$SBX, namespace: $WS}
+kind: CronJob
+metadata: {name: workspace-sticky-$SBX, namespace: $WS, labels: {parasol.io/owner: $OWNER}}
 spec:
-  backoffLimit: 0
-  ttlSecondsAfterFinished: 600
-  template:
+  schedule: "*/2 * * * *"
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 60
+  successfulJobsHistoryLimit: 0     # finished fixer pods would hold the volume (pvc-protection) when the sandbox is deleted
+  failedJobsHistoryLimit: 1
+  jobTemplate:
     spec:
-      serviceAccountName: ws-fixer
-      automountServiceAccountToken: false
-      restartPolicy: Never
-      nodeName: $NODE
-      containers:
-        - name: chmod
-          image: $FIXER_IMAGE
-          command: ["sh", "-c", "chmod +t /ws && stat -c '%a %u %g' /ws"]
-          securityContext: {runAsUser: 0, allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
-          volumeMounts: [{name: ws, mountPath: /ws}]
-      volumes: [{name: ws, persistentVolumeClaim: {claimName: workspace-$SBX}}]
+      backoffLimit: 0
+      activeDeadlineSeconds: 90
+      ttlSecondsAfterFinished: 120
+      template:
+        spec:
+          serviceAccountName: ws-fixer
+          automountServiceAccountToken: false
+          restartPolicy: Never
+          affinity:
+            podAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                - topologyKey: kubernetes.io/hostname
+                  labelSelector:
+                    matchLabels: {agents.x-k8s.io/sandbox-name-hash: "$NAMEHASH", openshell.ai/boundary-role: workload}
+          containers:
+            - name: chmod
+              image: $FIXER_IMAGE
+              command: ["sh", "-c", "chmod +t /ws && stat -c '%a %u %g' /ws"]
+              securityContext: {runAsUser: 0, runAsGroup: $FSGROUP, allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+              volumeMounts: [{name: ws, mountPath: /ws}]
+          volumes: [{name: ws, persistentVolumeClaim: {claimName: workspace-$SBX}}]
 YAML
-  rc=0; oc wait --for=condition=complete "job/workspace-sticky-$SBX" -n "$WS" --timeout=180s >/dev/null || rc=1
-  oc adm policy remove-scc-from-user anyuid -z ws-fixer -n "$WS" >/dev/null
-  [ $rc = 0 ] || { oc describe job "workspace-sticky-$SBX" -n "$WS" | tail -15; echo "sticky-bit Job failed"; exit 1; }
-  echo "sandbox $SBX: workspace sticky bit set by Job workspace-sticky-$SBX ($(oc logs "job/workspace-sticky-$SBX" -n "$WS"))"
-fi
+for i in $(seq 1 18); do sx test -k /sandbox && break; echo "  waiting for CronJob workspace-sticky-$SBX to set the sticky bit ($((i * 10))s)"; sleep 10; done
+sx test -k /sandbox || { oc get jobs,pods -n "$WS" -l batch.kubernetes.io/job-name 2>&1 | tail -5; echo "sticky bit not set after 3 min"; exit 1; }
+echo "sandbox $SBX: workspace sticky bit set (CronJob workspace-sticky-$SBX keeps it)"
 
 # OpenClaw configuration and persona, uploaded when their content changed (OpenClaw rewrites openclaw.json itself, so
 # the marker holds the hash of what was uploaded)
