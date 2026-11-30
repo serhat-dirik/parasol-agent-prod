@@ -186,6 +186,12 @@ kc "$API/users/profile" | jq -c --argjson tools "$TOOLS" '.attributes |= ([.[] |
    permissions:{view:["admin","user"],edit:["admin","user"]}, annotations:{inputType:"multiselect-checkboxes"},
    validations:{options:{options:$tools}}}])' \
   | kc -X PUT "$API/users/profile" -d @- -o /dev/null -w "user profile type/owner/agent_tools (options $(jq -r 'join(" ")' <<<"$TOOLS")) http=%{http_code}\n"
+# ticks outside the ceiling (a tool taken out of it) are dropped, else the owner could no longer save the form
+kc "$API/users?briefRepresentation=false&max=1000" | jq -c --argjson tools "$TOOLS" '.[] | select(.attributes.agent_tools // [] | any(IN($tools[]) | not))' \
+  | while read -r u; do
+      kc -X PUT "$API/users/$(jq -r .id <<<"$u")" -d "$(jq -c --argjson tools "$TOOLS" '.attributes.agent_tools |= map(select(IN($tools[])))' <<<"$u")" \
+        -o /dev/null -w "$(jq -r .username <<<"$u") agent_tools: dropped $(jq -r --argjson tools "$TOOLS" '[.attributes.agent_tools[] | select(IN($tools[]) | not)] | join(" ")' <<<"$u") http=%{http_code}\n"
+    done
 
 # --- audience mappers: who may exchange whose token ---
 audience() {  # $1 client that issues/receives the token  $2 audience client added to it

@@ -210,14 +210,15 @@ spec:
           id.token.claim: 'false'
           introspection.token.claim: 'true'
     roles:
-      # What any personal assistant may ever use for its owner. No payouts by agents: no tool:approve_payout.
+      # What any personal assistant may ever use for its owner. Nothing that pays or approves: no tool:approve_payout,
+      # tool:approve_claim or tool:release_payment (the owner approves and pays in the portal himself).
       realm:
       - name: agent-ceiling
         description: Tools a personal assistant may use for its owner (owner's roles within this, narrowed by the owner's ticks)
         composite: true
         composites:
           client:
-            parasol-secured/claims-db: [tool:get_claim, tool:list_claims_by_status, tool:get_claim_history, tool:get_claim_documents, tool:approve_claim, tool:release_payment]
+            parasol-secured/claims-db: [tool:get_claim, tool:list_claims_by_status, tool:get_claim_history, tool:get_claim_documents]
             parasol-secured/policy-docs: [tool:search_policies, tool:get_policy, tool:list_policies]
             parasol-secured/fraud-check: [tool:fraud_check]
             parasol-secured/knowledge-base: [tool:search_knowledge]
