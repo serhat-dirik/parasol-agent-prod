@@ -1,6 +1,6 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
-# The partner bank's exchange-rate service, unsecured side (Showcase 7): its image runs as published (latest).
+# The partner bank's exchange-rate service, unsecured side (Showcase 8): its image runs as published (latest).
 # Deployed by the env-thirdparty Application into parasol-thirdparty. The secured side runs the onboarded digest
 # (gitops/envs/secured-tools), promoted by the parasol-tool-onboarding pipeline.
 resources:

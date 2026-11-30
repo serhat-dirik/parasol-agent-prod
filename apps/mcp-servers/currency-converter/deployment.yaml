@@ -1,4 +1,4 @@
-# The unsecured side of Showcase 7: the partner bank's service as most teams first run it. No onboarding: the
+# The unsecured side of Showcase 8: the partner bank's service as most teams first run it. No onboarding: the
 # Deployment follows the bank's newest image (currency-converter:latest, pulled on every start) and the free
 # assistant is pointed straight at it (gitops/envs/free/plug-in-vendor-tool). In-cluster only (no Route).
 # scripts/tool-rugpull.sh release 1.4.3 moves latest to the bank's new release and restarts this pod.

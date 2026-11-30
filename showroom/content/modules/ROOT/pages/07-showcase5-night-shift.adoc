@@ -1,5 +1,5 @@
-= 06. Showcase 4: The night shift
-:navtitle: 06. Showcase 4: The night shift
+= 07. Showcase 5: The night shift
+:navtitle: 07. Showcase 5: The night shift
 :toc: macro
 :toclevels: 2
 
@@ -74,13 +74,13 @@ What you should see:
 +
 What you should see: the labels `user=nina.contractor`, `agent=parasol-claims-agent`, `namespace=parasol-secured`, and the description "Agent parasol-claims-agent on behalf of user nina.contractor is spending ... tokens/min", followed by the switches to use. The alert needs both the burst above the line and the usage-limit 429, so staff asking a few questions back to back do not trigger it.
 +
-image::s4-alert-firing.png["Console, Observe > Alerting, ParasolAssistantTokenSpendHigh firing: agent parasol-claims-agent on behalf of user nina.contractor, with the operator responses in the description"]
+image::s5-alert-firing.png["Console, Observe > Alerting, ParasolAssistantTokenSpendHigh firing: agent parasol-claims-agent on behalf of user nina.contractor, with the operator responses in the description"]
 
 . Confirm it from the portal's own counters, per person and agent:
 +
 [source,bash,role=execute]
 ----
-scripts/evidence/showcase4.sh spend
+scripts/evidence/showcase5.sh spend
 ----
 +
 What you should see: `nina.contractor via parasol-claims-agent` with a large token count, and under `refused by the platform` the line `nina.contractor via parasol-claims-agent  usage_limit` with a count. No `usage_limit` line for `rebecca`. Every token is booked to a person and an agent; that is why the platform can stop one account and leave the others alone.
@@ -96,7 +96,7 @@ What you should see, in the row *Token spend*:
 +
 In the row *Gateway decisions*, *Gateway rejections by reason* has `429 usage limit (MaaS token budget)` for `nina.contractor` via `parasol-claims-agent`.
 +
-image::s4-dashboard-tiers.png["Console, Parasol Assistant Token Spend, row Token spend after night-shift.sh: nina.contractor above the 5000 tokens/min line, the alert firing, and Tokens by tier and agent with contractor (parasol-contractor) next to staff (parasol-stage)"]
+image::s5-dashboard-tiers.png["Console, Parasol Assistant Token Spend, row Token spend after night-shift.sh: nina.contractor above the 5000 tokens/min line, the alert firing, and Tokens by tier and agent with contractor (parasol-contractor) next to staff (parasol-stage)"]
 
 === 3. Only that account is throttled
 
@@ -112,20 +112,20 @@ What you should see: rebecca keeps working normally.
 +
 [source,bash,role=execute]
 ----
-scripts/evidence/showcase4.sh tiers
+scripts/evidence/showcase5.sh tiers
 ----
 +
 What you should see: `parasol-contractor`, owned by the group `parasol-contractor`, with a small token budget (for example `20000 tokens / 10m`), next to the staff tier `parasol-stage` with a larger one. The MaaS gateway counts the tokens and answers 429 at the limit, before the model is called. The same in the *OpenShift AI* tab, *Settings*, *MaaS governance*; *Gen AI studio*, *API keys* shows when each tier's key was last used.
 +
-image::s4-maas-subscriptions.png["MaaS governance: the contractor, stage and guard subscriptions, each Ready with its own priority and token limit"]
+image::s5-maas-subscriptions.png["MaaS governance: the contractor, stage and guard subscriptions, each Ready with its own priority and token limit"]
 
 === 4. What the account did
 
 . Select the *MLflow* tab, workspace `parasol-secured`, experiment `parasol-portal-chat`, *Traces*, then *Filters*, field *Tags*, key `team`, value `contractors`, *Apply filters*.
 +
-What you should see: nina's turns, each with the question and the answer as the trace's *Request* and *Response*. Open one, tab *Assessments*: the AgenticOps checks the CronJob `agenticops` (project `observability`, every 10 minutes) logged on the turn: `loop`, `excess_steps`, `unknown_tool` and `pii_in_tool_args`, each `true` or `false` with its reason, and the tag `team` `contractors`. For a sample of turns the judge model, called through MaaS, adds `goal_achieved` with a one-sentence rationale. The same checks run on every agent turn, not only on alerts. The latest runs, from the *Terminal* tab: `scripts/evidence/showcase4.sh agenticops`.
+What you should see: nina's turns, each with the question and the answer as the trace's *Request* and *Response*. Open one, tab *Assessments*: the AgenticOps checks the CronJob `agenticops` (project `observability`, every 10 minutes) logged on the turn: `loop`, `excess_steps`, `unknown_tool` and `pii_in_tool_args`, each `true` or `false` with its reason, and the tag `team` `contractors`. For a sample of turns the judge model, called through MaaS, adds `goal_achieved` with a one-sentence rationale. The same checks run on every agent turn, not only on alerts. The latest runs, from the *Terminal* tab: `scripts/evidence/showcase5.sh agenticops`.
 +
-image::s4-mlflow-contractor-turns.png["MLflow, workspace parasol-secured, experiment parasol-portal-chat, Traces filtered on the tag team = contractors: nina.contractor's night-shift turns with Request and Response, the excess_steps and goal_achieved assessments"]
+image::s5-mlflow-contractor-turns.png["MLflow, workspace parasol-secured, experiment parasol-portal-chat, Traces filtered on the tag team = contractors: nina.contractor's night-shift turns with Request and Response, the excess_steps and goal_achieved assessments"]
 
 === 5. Switch it off, narrowest first
 
@@ -165,7 +165,7 @@ scripts/kill-switch.sh status
 
 What you should see: four short sections, `users (realm parasol, disabled)`, `agents`, `MaaS subscriptions (tier / parasol)` and `break glass`. Before you act: no user disabled, both agents `enabled=true`, every subscription `on`, the gateways at their normal replicas.
 
-image::s4-kill-switch-status.png["Terminal: scripts/kill-switch.sh status with one level switched off: nina.contractor disabled in realm parasol, both agents enabled, every MaaS subscription on, the MCP gateway at 2 replicas (the cluster MaaS gateway is not readable from this Terminal)"]
+image::s5-kill-switch-status.png["Terminal: scripts/kill-switch.sh status with one level switched off: nina.contractor disabled in realm parasol, both agents enabled, every MaaS subscription on, the MCP gateway at 2 replicas (the cluster MaaS gateway is not readable from this Terminal)"]
 
 ==== One user
 
@@ -241,7 +241,7 @@ scripts/kill-switch.sh tier parasol-contractor off
 scripts/kill-switch.sh tier parasol-contractor status
 ----
 
-What you should see: `parasol-contractor OFF (saved owner ...)` and `takes effect within about 60 s`. The subscription's owner groups are set aside, so every key minted for the contractor tier is refused; the staff tier `parasol-stage` is untouched, so rebecca keeps working. In the *Terminal* tab, `scripts/evidence/showcase4.sh tiers` shows the same subscription as `SWITCHED OFF (kill switch)`. Undo with `scripts/kill-switch.sh tier parasol-contractor on`. `scripts/kill-switch.sh parasol off` does the same for every Parasol subscription at once.
+What you should see: `parasol-contractor OFF (saved owner ...)` and `takes effect within about 60 s`. The subscription's owner groups are set aside, so every key minted for the contractor tier is refused; the staff tier `parasol-stage` is untouched, so rebecca keeps working. In the *Terminal* tab, `scripts/evidence/showcase5.sh tiers` shows the same subscription as `SWITCHED OFF (kill switch)`. Undo with `scripts/kill-switch.sh tier parasol-contractor on`. `scripts/kill-switch.sh parasol off` does the same for every Parasol subscription at once.
 
 ==== Break glass
 
@@ -276,11 +276,11 @@ Your closing cue: each claim this showcase makes, and the screen that proves it.
 |Claim |Where |Point at
 
 |Only the contractor was throttled
-|*Terminal*, `showcase4.sh spend`; dashboard row *Token spend*
+|*Terminal*, `showcase5.sh spend`; dashboard row *Token spend*
 |`usage_limit` only for `nina.contractor`; her line above the 5000 line
 
 |Budgets are per tier
-|*Terminal*, `showcase4.sh tiers`; *OpenShift AI*, *MaaS governance*
+|*Terminal*, `showcase5.sh tiers`; *OpenShift AI*, *MaaS governance*
 |`parasol-contractor`, separate from the staff tier
 
 |The alert names the person and the agent
@@ -309,4 +309,4 @@ To undo one switch only: `scripts/kill-switch.sh <level> ... on`, for example `s
 
 The `ParasolAssistantTokenSpendHigh` alert resolves on its own about 20 minutes after the spend stops.
 
-Continue with xref:07-showcase5-supply-chain.adoc[07. Showcase 5: Supply chain, signing and admission].
+Continue with xref:08-showcase6-supply-chain.adoc[08. Showcase 6: Supply chain, signing and admission].

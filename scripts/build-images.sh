@@ -17,7 +17,7 @@ build parasol-agent apps/parasol-agent 900 &
 build parasol-portal apps/parasol-portal/app 1200 &
 build fraud-check apps/mcp-servers/fraud-check 900 &
 build knowledge-base apps/mcp-servers/knowledge-base 1500 &
-# Showcase 7: the partner bank's two releases (standing in for its registry); latest starts on 1.4.2.
+# Showcase 8: the partner bank's two releases (standing in for its registry); latest starts on 1.4.2.
 build currency-converter-1.4.2 apps/mcp-servers/currency-converter 600 &
 build currency-converter-1.4.3 apps/mcp-servers/currency-converter 600 &
 fail=0; for j in $(jobs -p); do wait "$j" || fail=1; done

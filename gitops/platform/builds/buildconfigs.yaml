@@ -93,7 +93,7 @@ spec:
   resources:
     limits: {cpu: "2", memory: 4Gi}
 ---
-# Showcase 7: the partner bank's exchange-rate service, two releases of its image. These builds stand in for the
+# Showcase 8: the partner bank's exchange-rate service, two releases of its image. These builds stand in for the
 # bank's registry: in real life Parasol pulls (or imports with an ImageStream) the bank's published tags.
 # 1.4.2 is clean; 1.4.3 carries a tool description that addresses the assistant. `latest` is what the unsecured
 # side runs (scripts/tool-rugpull.sh release moves it); the secured side runs only what onboarding promoted.

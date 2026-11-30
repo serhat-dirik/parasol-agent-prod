@@ -1,40 +1,41 @@
 #!/usr/bin/env bash
-# showcase6.sh <topic> : evidence of Showcase 6, the evaluation gate (read-only)
-#   gate      both release runs: the evaluation verdict, the score, the agent version, promoted or not
-#   prompt    the prompt the release pinned against the prompt the portal runs (also Showcase 1)
-#   tiers     the MaaS subscriptions, the evaluation's own among them (showcase4.sh tiers)
+# showcase6.sh <topic> : evidence of Showcase 6, supply chain, signing and admission (read-only)
+#   release   what runs in production: the release run, the Argo CD pin, the running pod, admission (also Showcase 1)
+#   models    the model path of each portal and what it can reach
 . "$(dirname "$0")/lib.sh"
 
 case "${1:-}" in
-gate)
-  title "The two release runs (parasol-build), from each run's own results"
-  for c in production candidate-shortened; do
-    run "oc get pipelinerun parasol-portal-release-$c -n parasol-build -o json" | python3 -c '
+release)
+  title "1) The release run parasol-portal-release-production (parasol-build), its results"
+  run "oc get pipelinerun parasol-portal-release-production -n parasol-build -o json" | python3 -c '
 import sys, json
-p = json.load(sys.stdin); r = {x["name"]: x["value"] for x in p.get("status", {}).get("results", [])}
-sk = [t["name"] for t in p.get("status", {}).get("skippedTasks", [])]
-print("  %-20s gate=%-6s score=%-5s agent=%-26s promote=%-7s image=%s promoted=%s mlflow_run=%s" % (sys.argv[1],
-      r.get("EVAL_GATE", "?"), r.get("EVAL_SCORE", "?"), r.get("AGENT_VERSION", "-"), "skipped" if "promote" in sk else "ran",
-      r.get("IMAGE_DIGEST", "-")[7:19], r.get("PROMOTED_DIGEST", "-")[7:19] or "-", r.get("MLFLOW_RUN_ID", "-")[:12]))' "$c" \
-      || echo "  $c: no run (scripts/pipeline-runs.sh starts it)"
-  done
-  title "The bar (the golden set in Git)"
-  run "python3 -c 'import json; d = json.load(open(\"gitops/platform/eval/mlflow-agent-eval/golden-set.json\")); print(\"  %d cases, pass at least %.2f with the platform\" % (len(d[\"cases\"]), d[\"gate_threshold\"]))'"
-  title "The evaluation's own MaaS subscription (agent model, and the judge model when it is listed)"
-  run "oc get maassubscription parasol-eval -n models-as-a-service -o jsonpath='{range .spec.modelRefs[*]}{\"  \"}{.name}{\"\\n\"}{end}' 2>/dev/null" \
-    || echo "  (not readable here: OpenShift AI, Settings, MaaS governance)" ;;
-prompt)
-  title "The prompt the release pinned (Argo CD Application env-secured) and the prompt the secured portal runs"
-  pin=$(run "oc get application env-secured -n openshift-gitops -o json" | python3 -c '
+r = {x["name"]: x["value"] for x in json.load(sys.stdin).get("status", {}).get("results", [])}
+for k in ("EVAL_GATE", "EVAL_SCORE", "AGENT_VERSION", "SBOM_SHA256", "PROMOTED_DIGEST"): print("  %-22s %s" % (k, r.get(k, "-")))'
+  title "2) The pin on the Argo CD Application env-secured"
+  run "oc get application env-secured -n openshift-gitops -o json" | python3 -c '
 import sys, json; a = json.load(sys.stdin)["metadata"]["annotations"]
-print(a.get("parasol.example/prompt-version", "-"), a.get("parasol.example/prompt-sha256", "-"))')
-  cur=$(run "oc get cm agent-prompt-release -n parasol-secured -o json" | python3 -c '
-import sys, json, hashlib; d = json.load(sys.stdin)["data"]
-print(d.get("promptVersion", "-"), hashlib.sha256(d.get("systemPrompt", "").encode()).hexdigest())')
-  echo "  pinned by the release:          $pin"
-  echo "  running (agent-prompt-release): $cur"
-  [ "${pin#* }" = "${cur#* }" ] && note "  same sha256: the portal runs exactly the text the gate evaluated." \
-    || echo "  DIFFERENT: the running prompt is not the released one." ;;
-tiers) exec "$EV/showcase4.sh" tiers ;;
+for k in ("promoted-digest", "promoted-by", "prompt-version", "agent-version"): print("  %-22s %s" % (k, a.get("parasol.example/" + k, "-")))'
+  title "3) The running secured portal"
+  run "oc get pods -n parasol-secured -l app=portal -o jsonpath='{.items[0].status.containerStatuses[0].imageID}'" | sed 's/.*@/  image                  /'; echo
+  title "4) Admission"
+  echo "  namespace parasol-secured policy.rhtas.com/include=$(run "oc get ns parasol-secured -o jsonpath='{.metadata.labels.policy\\.rhtas\\.com/include}'")"
+  run "oc get clusterimagepolicies.policy.sigstore.dev -o json" | python3 -c '
+import sys, json
+for p in json.load(sys.stdin)["items"]:
+    s = p["spec"]
+    print("  ClusterImagePolicy %s: images %s, accepted signers %s" % (p["metadata"]["name"],
+          ", ".join(i["glob"].rsplit("/", 1)[-1] for i in s["images"]), ", ".join(a["name"] for a in s["authorities"])))' ;;
+models)
+  title "The model endpoint each portal calls (ConfigMap agent-config, key endpoint)"
+  for ns in parasol-free parasol-secured; do
+    echo "  $ns: $(run "oc get cm agent-config -n $ns -o jsonpath='{.data.endpoint}'")"
+  done
+  title "What each portal pod can reach (HTTP code; 000 = the connection never left the namespace)"
+  for ns in parasol-free parasol-secured; do
+    for u in https://api.openai.com/v1/models "https://maas.apps.$DOMAIN/v1/models"; do
+      printf '  %-16s %-24s %s\n' "$ns" "$(cut -d/ -f3 <<<"$u" | cut -d. -f1-2)" \
+        "$(run "oc exec -n $ns deploy/portal -- curl -s -o /dev/null -w '%{http_code}' --max-time 8 $u 2>/dev/null" || true)"
+    done
+  done ;;
 *) usage ;;
 esac

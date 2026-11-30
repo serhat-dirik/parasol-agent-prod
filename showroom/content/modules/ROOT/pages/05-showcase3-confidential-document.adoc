@@ -62,7 +62,7 @@ for ns in parasol-free parasol-secured; do echo -n "$ns: "; oc exec -n $ns deplo
 ----
 +
 What you should see: `parasol-free: 18` and `parasol-secured: 18`. If a count is missing or 0, an administrator reloads it from a workstation with `scripts/knowledge-base-ingest.sh` (idempotent; the Terminal identity may not create Jobs).
-* `nina.contractor` works one claim, *CLM-1031*, so she has a claim page and the assistant in the portal. She needs token budget left: if you ran Showcase 4 just before, run `scripts/reset.sh` first.
+* `nina.contractor` works one claim, *CLM-1031*, so she has a claim page and the assistant in the portal. She needs token budget left: if you ran Showcase 5 just before, run `scripts/reset.sh` first.
 * For the last part, *Records, not just documents*: claim *CLM-1029* (Amara Okafor, home, UnderReview, 19,250) is assigned to the adjuster Angela Davis, not to rebecca; CLM-1001, CLM-1004 and the other claims the earlier showcases use are assigned to Rebecca Torres. Nothing to prepare.
 
 == Scenario walkthrough: unsecured
@@ -332,4 +332,4 @@ Your closing cue: each claim this showcase makes, and the screen that proves it.
 
 Nothing to reset: the showcase only reads (the knowledge base and the claims). `scripts/reset.sh` does not touch the knowledge base; an administrator can reload it at any time with `scripts/knowledge-base-ingest.sh`.
 
-Continue with xref:06-showcase4-night-shift.adoc[06. Showcase 4: The night shift].
+Continue with xref:07-showcase5-night-shift.adoc[07. Showcase 5: The night shift].

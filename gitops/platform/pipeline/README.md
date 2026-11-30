@@ -72,7 +72,7 @@ the portal at 0 replicas, so nothing is pulled or admitted before the first prom
 * `admission/` — the policy-controller webhook (`policycontroller.yaml`), the key-based
   `clusterimagepolicy.yaml`, and `demo-unsigned-deploy.yaml`. The live policies trust only Tekton Chains' keyless
   identity with its Rekor entry (`gitops/platform/tas/clusterimagepolicy-keyless.yaml`).
-* `onboarding/` — Showcase 7's vendor-image onboarding pipeline; after its checks pass it builds Parasol's image
+* `onboarding/` — Showcase 8's vendor-image onboarding pipeline; after its checks pass it builds Parasol's image
   `FROM` the vendor digest (with the check report and labels), which Chains signs like any build.
 
 ## Signing

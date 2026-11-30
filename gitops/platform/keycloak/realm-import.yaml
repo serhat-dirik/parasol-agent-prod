@@ -171,7 +171,7 @@ spec:
       defaultClientScopes:
       - roles
       fullScopeAllowed: true
-    # The partner bank's exchange-rate service (Showcase 7), onboarded by parasol-tool-onboarding: the gateway checks
+    # The partner bank's exchange-rate service (Showcase 8), onboarded by parasol-tool-onboarding: the gateway checks
     # tool:convert_currency here (scripts/currency-converter-client.sh keeps it in sync on an existing realm).
     - clientId: parasol-secured/currency-converter
       name: currency converter, partner bank (resource server)

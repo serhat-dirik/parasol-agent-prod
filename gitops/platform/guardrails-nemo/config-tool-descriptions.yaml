@@ -1,4 +1,4 @@
-# NeMo config id `parasol-tool-descriptions`: the onboarding pipeline's tool-check (Showcase 7) checks each tool
+# NeMo config id `parasol-tool-descriptions`: the onboarding pipeline's tool-check (Showcase 8) checks each tool
 # DESCRIPTION of a third-party MCP server with it, sent as one assistant message to POST /v1/checks (output rails on
 # $bot_message), before the image may run. The same phrases as parasol-tool-results, and the judge with a question
 # for descriptions (a description is addressed to the assistant by design; it may not ask for anything beyond the

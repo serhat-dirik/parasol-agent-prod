@@ -1,5 +1,5 @@
-= 07. Showcase 5: Supply chain, signing and admission
-:navtitle: 07. Showcase 5: Supply chain, signing and admission
+= 08. Showcase 6: Supply chain, signing and admission
+:navtitle: 08. Showcase 6: Supply chain, signing and admission
 :toc: macro
 :toclevels: 2
 
@@ -19,13 +19,13 @@ What runs next to customer data must be exactly what was built, scanned, evaluat
 
 How a release reaches production. Build, scan and SBOM, the evaluation gate and Conforma; only a release that passed is promoted, and admission checks the signature again when Argo CD rolls it out:
 
-image::s5-release-flow.png["The release pipeline: Git, build (Tekton Chains signs it keyless), then scan and SBOM, the evaluation gate (with an MLflow agent version) and Conforma; promote pins the digest and prompt on Argo CD env-secured; Argo CD syncs; admission checks the signature; the portal runs the exact digest. A failed gate skips promote; an unsigned image is refused at admission"]
+image::s6-release-flow.png["The release pipeline: Git, build (Tekton Chains signs it keyless), then scan and SBOM, the evaluation gate (with an MLflow agent version) and Conforma; promote pins the digest and prompt on Argo CD env-secured; Argo CD syncs; admission checks the signature; the portal runs the exact digest. A failed gate skips promote; an unsigned image is refused at admission"]
 
 == How the signing works
 
 One signer: Tekton Chains, the build platform. It signs every image a pipeline builds, and the SLSA provenance that says how it was built, keyless through Red Hat Trusted Artifact Signer. Conforma checks that signature and provenance before promote; admission checks the same signature before every pod start. Every component runs in this cluster.
 
-image::s5-signing-components.png["Who signs: Tekton Chains, a controller outside the pipeline, signs every image a TaskRun built and attests its SLSA provenance; SPIRE gives it a short-lived identity. Trusted Artifact Signer in the cluster: Fulcio issues 10-minute certificates, the CT log records them, Rekor records every signature, TUF hands out the trust roots. Who verifies: Conforma before promote, the policy controller at admission. Signatures and attestations are stored next to the image in the registry"]
+image::s6-signing-components.png["Who signs: Tekton Chains, a controller outside the pipeline, signs every image a TaskRun built and attests its SLSA provenance; SPIRE gives it a short-lived identity. Trusted Artifact Signer in the cluster: Fulcio issues 10-minute certificates, the CT log records them, Rekor records every signature, TUF hands out the trust roots. Who verifies: Conforma before promote, the policy controller at admission. Signatures and attestations are stored next to the image in the registry"]
 
 [cols="1,1,3",options="header"]
 |===
@@ -62,7 +62,7 @@ image::s5-signing-components.png["Who signs: Tekton Chains, a controller outside
 
 Keyless signing, step by step:
 
-image::s5-keyless-flow.png["Keyless signing by Tekton Chains: 1 a build TaskRun finishes; 2 Chains gets its identity token from SPIRE; 3 Fulcio checks the token and issues a 10-minute certificate, recorded in the CT log; 4 Chains signs the image digest and the provenance with a throwaway key, pushes both next to the image and discards the key; 5 Rekor records both with their time. Verifying: the certificate chains to Fulcio's root from TUF, its identity matches the policy, and the Rekor entry proves the signature was made while the certificate was valid"]
+image::s6-keyless-flow.png["Keyless signing by Tekton Chains: 1 a build TaskRun finishes; 2 Chains gets its identity token from SPIRE; 3 Fulcio checks the token and issues a 10-minute certificate, recorded in the CT log; 4 Chains signs the image digest and the provenance with a throwaway key, pushes both next to the image and discards the key; 5 Rekor records both with their time. Verifying: the certificate chains to Fulcio's root from TUF, its identity matches the policy, and the Rekor entry proves the signature was made while the certificate was valid"]
 
 [qanda]
 Who signed this image?::
@@ -76,7 +76,7 @@ Its sha256 is a result of the `generate-sbom` task, so it is part of the pipelin
 Does it work offline?::
 Yes. SPIRE, Fulcio, Rekor, the CT log and TUF all run in this cluster; nothing calls the public Sigstore services.
 What about third-party images?::
-Showcase 7: after its checks pass, the onboarding pipeline builds Parasol's image from the vendor's exact digest, and Chains signs that build like any other. The vendor's own image carries no Parasol signature, so admission refuses it.
+Showcase 8: after its checks pass, the onboarding pipeline builds Parasol's image from the vendor's exact digest, and Chains signs that build like any other. The vendor's own image carries no Parasol signature, so admission refuses it.
 
 == Run it
 
@@ -86,7 +86,7 @@ Five short steps, one command or one screen each: what runs, the rule, how the p
 +
 [source,bash,role=execute]
 ----
-scripts/evidence/showcase5.sh release
+scripts/evidence/showcase6.sh release
 ----
 +
 What you should see: one `sha256:...` digest three times: `PROMOTED_DIGEST` of the release run (next to `EVAL_GATE passed` and the `SBOM_SHA256`), `promoted-digest` on `env-secured`, and the running portal's `image`. Conforma verified Chains' signature and provenance of that digest before promote.
@@ -138,7 +138,7 @@ Say: the rule is a cluster resource. Admission checks the signature of every por
 
 . *Admission enforces it.* What the policy controller checks on every pod in `parasol-secured`:
 +
-image::s5-admission.png["Admission: any deploy, then namespace in scope (policy.rhtas.com/include=true), then image matches a policy (portal, vendor tools), then a valid signature: admitted, or denied; namespaces out of scope are not enforced"]
+image::s6-admission.png["Admission: any deploy, then namespace in scope (policy.rhtas.com/include=true), then image matches a policy (portal, vendor tools), then a valid signature: admitted, or denied; namespaces out of scope are not enforced"]
 +
 Try an unsigned and a signed portal image:
 +
@@ -153,7 +153,7 @@ What you should see: the unsigned image refused by the admission webhook (the po
 +
 [source,bash,role=execute]
 ----
-scripts/evidence/showcase5.sh models
+scripts/evidence/showcase6.sh models
 ----
 +
 What you should see: the unsecured portal calls the provider's URL directly; the secured portal calls `http://guardrails-proxy.parasol-secured.svc:8080/v1`, the guardrails proxy, which alone reaches MaaS. Then the reachability table: `parasol-free` gets `401` from the public model API and from the MaaS route (it answered, and only wants a key); `parasol-secured` gets `000` for both (the connection never left the namespace).
@@ -176,7 +176,7 @@ What you should see: the app is Synced and Healthy. The demo's repository is rea
 
 . Select the *OpenShift Console* tab, open *Pipelines*, project `parasol-build`, *Pipeline runs*, then `parasol-portal-release-production`.
 +
-What you should see: the portal built from source (`clone-repository` and `build-container` are the `git-clone` and `buildah` Tasks OpenShift Pipelines ships); then in parallel the vulnerability scan (`scan-image`), the SBOM (`generate-sbom`) and the Showcase 6 gate (`agent-eval`); `verify-conforma` (Conforma) checks the keyless signature and the provenance Tekton Chains attached when `build-container` finished; only then `promote`; `register-agent-version` records the evaluated agent configuration as an MLflow agent version before `promote` runs.
+What you should see: the portal built from source (`clone-repository` and `build-container` are the `git-clone` and `buildah` Tasks OpenShift Pipelines ships); then in parallel the vulnerability scan (`scan-image`), the SBOM (`generate-sbom`) and the Showcase 7 gate (`agent-eval`); `verify-conforma` (Conforma) checks the keyless signature and the provenance Tekton Chains attached when `build-container` finished; only then `promote`; `register-agent-version` records the evaluated agent configuration as an MLflow agent version before `promote` runs.
 +
 image::sc-pipeline-v1-promoted.png["The release run: init, clone-repository and build-container; then scan-image, generate-sbom, agent-eval with register-agent-version, and verify-conforma; then promote; finally show-summary and show-sbom"]
 
@@ -190,7 +190,7 @@ What you should see: first `Prompt pinned: agent-prompt-release = parasol-claims
 
 . Select the *Argo CD* tab, open application `env-secured`, click *Details* and select the *Parameters* tab.
 +
-What you should see: under *Images*, the `parasol-portal` override with the promoted digest. The *Summary* tab carries the audit trail as annotations: `parasol.example/promoted-digest`, `promoted-by` (the TaskRun), `prompt-ref`, `prompt-version` (the registry version pinned), `prompt-sha256` (the digest of the pinned prompt text) and `agent-version` (the MLflow agent version the gate evaluated). *History and rollback* lists the sync that rolled it out. The `prompt-version` here (`parasol-claims-assistant-system-prompt/1`, the version behind `@production`) is the same value every live chat trace carries as its `prompt` tag, and `prompt-sha256` matches the trace's `prompt_sha256` (xref:08-showcase6-eval-gate.adoc[08. Showcase 6: The evaluation gate]): release record and runtime evidence agree.
+What you should see: under *Images*, the `parasol-portal` override with the promoted digest. The *Summary* tab carries the audit trail as annotations: `parasol.example/promoted-digest`, `promoted-by` (the TaskRun), `prompt-ref`, `prompt-version` (the registry version pinned), `prompt-sha256` (the digest of the pinned prompt text) and `agent-version` (the MLflow agent version the gate evaluated). *History and rollback* lists the sync that rolled it out. The `prompt-version` here (`parasol-claims-assistant-system-prompt/1`, the version behind `@production`) is the same value every live chat trace carries as its `prompt` tag, and `prompt-sha256` matches the trace's `prompt_sha256` (xref:09-showcase7-eval-gate.adoc[09. Showcase 7: The evaluation gate]): release record and runtime evidence agree.
 +
 image::sc-argo-env-secured-promote.png["Argo CD, application env-secured, Summary: the annotations parasol.example/agent-version, model-only-baseline, promoted-by, promoted-digest, prompt-ref, prompt-sha256 and prompt-version written by the promote step; Synced, Healthy"]
 
@@ -262,7 +262,7 @@ oc adm node-logs $node --path=ovn/acl-audit-log.log | grep 'NP:parasol-secured:E
 +
 What you should see: `name="NP:parasol-secured:Egress", verdict=drop, severity=alert, ... nw_src=<the portal pod IP>, nw_dst=<the public address>, tp_dst=443`. Without the annotation, NetworkPolicy drops are not logged at all; the namespace in this demo opts in.
 
-. *Only registered models, only MaaS keys.* Select the *OpenShift Console* tab, project `models-as-a-service`, *Home*, *Search*, resource `MaaSModelRef`: the models the platform serves (the assistant's model, the guard model and the evaluation's judge model, chosen at setup; tested with `qwen3-14b`, `granite-guardian-3-1-8b` and `gpt-oss-120b`), each *Ready* behind `maas-default-gateway` and backed by an `ExternalModel` whose upstream provider key lives in that project only. In the *OpenShift AI* tab, *Settings*, *MaaS governance* lists the subscriptions that may use each one. Then, in the *OpenShift Console* tab, project `parasol-secured`, *Secrets*: `maas-credentials` and `maas-portal-keys` hold *MaaS* keys, each bound to a subscription with its own token limit (xref:06-showcase4-night-shift.adoc[06. Showcase 4: The night shift]); no provider key is in the namespace. Every model call goes portal -> guardrails proxy -> MaaS, and MaaS routes only to the models registered in it: a request for any other model name finds no route.
+. *Only registered models, only MaaS keys.* Select the *OpenShift Console* tab, project `models-as-a-service`, *Home*, *Search*, resource `MaaSModelRef`: the models the platform serves (the assistant's model, the guard model and the evaluation's judge model, chosen at setup; tested with `qwen3-14b`, `granite-guardian-3-1-8b` and `gpt-oss-120b`), each *Ready* behind `maas-default-gateway` and backed by an `ExternalModel` whose upstream provider key lives in that project only. In the *OpenShift AI* tab, *Settings*, *MaaS governance* lists the subscriptions that may use each one. Then, in the *OpenShift Console* tab, project `parasol-secured`, *Secrets*: `maas-credentials` and `maas-portal-keys` hold *MaaS* keys, each bound to a subscription with its own token limit (xref:07-showcase5-night-shift.adoc[07. Showcase 5: The night shift]); no provider key is in the namespace. Every model call goes portal -> guardrails proxy -> MaaS, and MaaS routes only to the models registered in it: a request for any other model name finds no route.
 +
 image::sc-maas-models.png["Console, project models-as-a-service, MaaSModelRefs: gpt-oss-120b (judge), granite-guardian-3-1-8b (guard) and qwen3-14b (agent), each Ready behind maas-default-gateway"]
 +
@@ -289,7 +289,7 @@ Your closing cue: each claim this showcase makes, and the screen that proves it.
 |`scan-image`, `generate-sbom`, `agent-eval`, `verify-conforma`, then `promote`; `chains.tekton.dev/signed` on `build-container`
 
 |What runs is what was released
-|*Terminal*, `showcase5.sh release`
+|*Terminal*, `showcase6.sh release`
 |one digest: release run, `env-secured` pin, running pod
 
 |Unsigned images cannot run
@@ -297,7 +297,7 @@ Your closing cue: each claim this showcase makes, and the screen that proves it.
 |denied by `parasol-portal-must-be-signed`; the promoted digest admitted
 
 |No path to an unapproved model
-|*Terminal*, `showcase5.sh models`
+|*Terminal*, `showcase6.sh models`
 |unsecured `401`; secured `000`; secured endpoint = the guardrails proxy
 
 |Egress is an allow-list
@@ -309,4 +309,4 @@ Your closing cue: each claim this showcase makes, and the screen that proves it.
 |agent, guard and judge models, *Ready*, behind `maas-default-gateway`
 |===
 
-Continue with xref:08-showcase6-eval-gate.adoc[08. Showcase 6: The evaluation gate].
+Continue with xref:09-showcase7-eval-gate.adoc[09. Showcase 7: The evaluation gate].

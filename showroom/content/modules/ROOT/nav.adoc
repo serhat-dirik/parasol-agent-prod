@@ -9,12 +9,12 @@
 * xref:05-showcase3-confidential-document.adoc[05. Showcase 3: The confidential document]
 
 .Operations
-* xref:06-showcase4-night-shift.adoc[06. Showcase 4: The night shift]
+* xref:07-showcase5-night-shift.adoc[07. Showcase 5: The night shift]
 
 .Agent delivery lifecycle
-* xref:07-showcase5-supply-chain.adoc[07. Showcase 5: Supply chain, signing and admission]
-* xref:08-showcase6-eval-gate.adoc[08. Showcase 6: The evaluation gate]
-* xref:09-showcase7-third-party-tools.adoc[09. Showcase 7: Third-party tools]
+* xref:08-showcase6-supply-chain.adoc[08. Showcase 6: Supply chain, signing and admission]
+* xref:09-showcase7-eval-gate.adoc[09. Showcase 7: The evaluation gate]
+* xref:10-showcase8-third-party-tools.adoc[10. Showcase 8: Third-party tools]
 
 .Reference
-* xref:10-reset-troubleshooting.adoc[10. Reset and troubleshooting]
+* xref:11-reset-troubleshooting.adoc[11. Reset and troubleshooting]

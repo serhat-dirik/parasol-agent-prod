@@ -3,7 +3,7 @@
 # controller) and from the guardrails proxy (its own `guardrails` policy already allows egress to pods in this
 # namespace), and from the release eval (parasol-build: the agent-eval task and the seed Job), which runs every
 # claims-db fixture result through the same check the gateway applies, and the onboarding tool-check and the runtime tool scanner
-# (Showcase 7: a vendor's tool descriptions and contract results). Not from the router: the operator's Route stays unreachable. Egress: the in-cluster MaaS gateway
+# (Showcase 8: a vendor's tool descriptions and contract results). Not from the router: the operator's Route stays unreachable. Egress: the in-cluster MaaS gateway
 # (judge calls) and the OTel collector; DNS comes from allow-dns. No internet.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy

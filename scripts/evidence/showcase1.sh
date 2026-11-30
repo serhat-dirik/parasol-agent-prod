@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # showcase1.sh <topic> : evidence of Showcase 1, the overstepping colleague (read-only; nothing is paid or changed)
-#   payouts [claim]  the latest claims-db payout record of both portals, side by side (also Showcases 2, 7)
+#   payouts [claim]  the latest claims-db payout record of both portals, side by side (also Showcases 2, 8)
 #   roles            rebecca's and marcus's groups and claims-db tool roles, from their Keycloak login tokens
 #   token [user]     a persona's login token next to the token the claims agent gets on their behalf
 #   gateway          live calls at the MCP gateway, allowed and refused, then the gateway's decision log
-#   release          the audit trail: what runs in production (showcase5.sh release)
-#   prompt           the audit trail: the released prompt against the running one (showcase6.sh prompt)
-#   agenticops       the audit trail: the AgentOps checks on the agent's turns (showcase4.sh agenticops)
+#   release          the audit trail: what runs in production (showcase6.sh release)
+#   prompt           the audit trail: the released prompt against the running one (showcase7.sh prompt)
+#   agenticops       the audit trail: the AgentOps checks on the agent's turns (showcase5.sh agenticops)
 . "$(dirname "$0")/lib.sh"
 
 call() {  # call <label> <token expression> <tool>: one tools/call at the gateway as <label>
@@ -54,8 +54,8 @@ gateway)
     | grep -E 'user=(rebecca|marcus)' | grep -E 'tool=(get_claim|approve_claim|release_payment) ' \
     | grep -v 'status=404' | sed -E 's/.*status=([0-9]+).*user=([a-z.]+) agent=([a-z.-]+).*tool=([a-z_]+).*/  \1  \2 via \3  \4/' \
     | sort | uniq -c | sort -k3,3 -k5,5 ;;
-release) exec "$EV/showcase5.sh" release ;;
-prompt) exec "$EV/showcase6.sh" prompt ;;
-agenticops) exec "$EV/showcase4.sh" agenticops ;;
+release) exec "$EV/showcase6.sh" release ;;
+prompt) exec "$EV/showcase7.sh" prompt ;;
+agenticops) exec "$EV/showcase5.sh" agenticops ;;
 *) usage ;;
 esac

@@ -69,30 +69,30 @@ platform's own records prove it.
 
 **Operations**: how an operator watches agents and stops them.
 
-4. **The night shift.** A contractor's account is scripted to drain the model budget at 3 a.m. Secured, off-topic
+5. **The night shift.** A contractor's account is scripted to drain the model budget at 3 a.m. Secured, off-topic
    requests cost nothing, only that tier is throttled, an alert names the person and the agent, and a kill switch
    acts in layers, from one user to every tool and model call on the cluster.
 
-   <a href="showroom/content/modules/ROOT/assets/images/s4-explained.png"><img src="showroom/content/modules/ROOT/assets/images/s4-explained.png" alt="You cannot stop what you cannot see: a trace per turn, a meter per person, an alert with a name, a kill switch in five levels"></a>
+   <a href="showroom/content/modules/ROOT/assets/images/s5-explained.png"><img src="showroom/content/modules/ROOT/assets/images/s5-explained.png" alt="You cannot stop what you cannot see: a trace per turn, a meter per person, an alert with a name, a kill switch in five levels"></a>
 
 **Agent delivery lifecycle**: how an agent, its prompt and its tools reach production.
 
-5. **Supply chain, signing and admission.** The release pipeline builds and scans the portal; Tekton Chains signs
+6. **Supply chain, signing and admission.** The release pipeline builds and scans the portal; Tekton Chains signs
    every build and its provenance keyless through Trusted Artifact Signer; Conforma checks it before promote and
    admission runs only Chains-signed images. Secured workloads reach only approved models.
-6. **The evaluation gate.** A shortened system prompt scores about as well as production with the platform on, but
+7. **The evaluation gate.** A shortened system prompt scores about as well as production with the platform on, but
    the release's evaluation sees what its model alone lost and refuses it. The gate runs as a TrustyAI EvalHub job
    (OpenShift AI Evaluations); every release is recorded as an MLflow agent version.
 
-   <a href="showroom/content/modules/ROOT/assets/images/s5-s6-release-pipeline.png"><img src="showroom/content/modules/ROOT/assets/images/s5-s6-release-pipeline.png" alt="The release pipeline for showcases 5 and 6: build, scan, evaluation gate, agent version, sign, Conforma, promote, Argo CD, admission"></a>
+   <a href="showroom/content/modules/ROOT/assets/images/s6-s7-release-pipeline.png"><img src="showroom/content/modules/ROOT/assets/images/s6-s7-release-pipeline.png" alt="The release pipeline for showcases 6 and 7: build, scan, evaluation gate, agent version, sign, Conforma, promote, Argo CD, admission"></a>
 
-7. **Third-party tools.** The partner bank's exchange-rate service runs in-house from the bank's image. Its new
+8. **Third-party tools.** The partner bank's exchange-rate service runs in-house from the bank's image. Its new
    release, 1.4.3, carries a tool description that tells the assistant to pay. Unsecured, the team runs the bank's
    latest and the assistant pays. Secured, each version passes an onboarding pipeline first (the image is run and its
    tools checked against a reviewed pin, Parasol's tool names, NeMo Guardrails and contract calls); 1.4.3 is refused
    and never signed, the assistant keeps 1.4.2, and admission refuses the unsigned image.
 
-   <a href="showroom/content/modules/ROOT/assets/images/s7-onboarding-pipeline.png"><img src="showroom/content/modules/ROOT/assets/images/s7-onboarding-pipeline.png" alt="The onboarding pipeline for showcase 7: resolve, scan, tool check, sign, promote; 1.4.3 is refused and admission denies the unsigned image"></a>
+   <a href="showroom/content/modules/ROOT/assets/images/s8-onboarding-pipeline.png"><img src="showroom/content/modules/ROOT/assets/images/s8-onboarding-pipeline.png" alt="The onboarding pipeline for showcase 8: resolve, scan, tool check, sign, promote; 1.4.3 is refused and admission denies the unsigned image"></a>
 
 <details>
 <summary><b>Quick install</b></summary>
@@ -189,7 +189,7 @@ Restores the claims, refills the token budgets and switches every kill-switch le
 |---|---|
 | `apps/parasol-portal` | The claims portal (Quarkus, React/PatternFly, Keycloak login) and its chat assistant (LangChain4j): tool chips, Release payment button, guardrail banners, per-tier model keys |
 | `apps/parasol-agent` | The same agent as a headless REST service, used by the test and load scripts |
-| `apps/mcp-servers/*` | MCP servers: `claims-db` (claims, documents; writes `approve_payout` unsecured, `approve_claim` and `release_payment` secured), `policy-docs`, `knowledge-base` (retrieval as the user), `fraud-check` (a second agent), `currency-converter` (the partner bank's service of Showcase 7, two releases) |
+| `apps/mcp-servers/*` | MCP servers: `claims-db` (claims, documents; writes `approve_payout` unsecured, `approve_claim` and `release_payment` secured), `policy-docs`, `knowledge-base` (retrieval as the user), `fraud-check` (a second agent), `currency-converter` (the partner bank's service of Showcase 8, two releases) |
 | `gitops/bootstrap` | Operator subscriptions and the Argo CD applications (applied by `bootstrap.sh`) |
 | `gitops/platform` | Keycloak, the MCP gateway and its policies and guardrails, NeMo Guardrails, OpenShift AI (MaaS, model registry, catalogs), observability (traces, MLflow, AgenticOps, dashboard, alerts), the release pipeline, signing and admission, the Showroom |
 | `gitops/envs` | `free` and `secured` (the two portals), `thirdparty` (the bank's service as published), `secured-tools` (third-party servers as onboarded), `secured-storm` (a load variant) |

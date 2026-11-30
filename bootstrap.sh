@@ -202,7 +202,7 @@ envsubst '$CLUSTER_DOMAIN' < gitops/platform/mcp-catalog/gen-ai-mcp-servers.yaml
   || warn "Parasol MCP gateway missing from Gen AI studio AI asset endpoints" "./bootstrap.sh"
 oc apply -f gitops/platform/agent-catalog/parasol-agent-catalog.yaml >/dev/null \
   || warn "Parasol agents missing from the OpenShift AI catalog" "oc apply -f gitops/platform/agent-catalog/parasol-agent-catalog.yaml"
-echo "Showcase 7: onboarding the partner bank's exchange-rate service 1.4.2 (scan, tool check, sign, promote; ~3 min)"
+echo "Showcase 8: onboarding the partner bank's exchange-rate service 1.4.2 (scan, tool check, sign, promote; ~3 min)"
 scripts/tool-rugpull.sh onboard 1.4.2 --wait || warn "currency-converter 1.4.2 not onboarded; the secured assistant has no exchange-rate tool" "scripts/tool-rugpull.sh onboard 1.4.2 --wait"
 echo "first release: the production prompt is promoted onto env-secured, the shortened candidate is blocked by the gate (~20-30 min)"
 scripts/pipeline-runs.sh --wait || warn "production release not promoted; the secured portal stays at 0 replicas" "scripts/pipeline-runs.sh --wait"
