@@ -31,7 +31,9 @@ spec:
               mkdir -p -m 700 "$HOME"
               mkdir -p "$HOME/.openclaw/workspace" "$HOME/parasol-catalog/skills/parasol-claims-report"
               node -e 'const fs = require("fs"); let s = fs.readFileSync("/etc/assistant/openclaw.json", "utf8");
-                for (const k of ["ASSISTANT_KEY", "ASSISTANT_ENDPOINT", "ASSISTANT_MODEL", "PUBLIC_ORIGIN"]) s = s.split("@" + k + "@").join(process.env[k]);
+                for (const k of ["ASSISTANT_KEY", "ASSISTANT_ENDPOINT", "ASSISTANT_MODEL", "PUBLIC_ORIGIN"]) {
+                  if (!process.env[k]) { console.error("missing " + k); process.exit(1); }
+                  s = s.split("@" + k + "@").join(process.env[k]); }
                 fs.writeFileSync(process.argv[1], s, {mode: 0o600});' "$HOME/.openclaw/openclaw.json"
               cp /etc/assistant-files/AGENTS.md /etc/assistant-files/USER.md "$HOME/.openclaw/workspace/"
               cp /etc/assistant-files/parasol-claims-report.SKILL.md "$HOME/parasol-catalog/skills/parasol-claims-report/SKILL.md"
