@@ -223,6 +223,12 @@ echo "Showcase 8: onboarding the partner bank's exchange-rate service 1.4.2 (sca
 scripts/tool-rugpull.sh onboard 1.4.2 --wait || warn "currency-converter 1.4.2 not onboarded; the secured assistant has no exchange-rate tool" "scripts/tool-rugpull.sh onboard 1.4.2 --wait"
 echo "first release: the production prompt is promoted onto env-secured, the shortened candidate is blocked by the gate (~20-30 min)"
 scripts/pipeline-runs.sh --wait || warn "production release not promoted; the secured portal stays at 0 replicas" "scripts/pipeline-runs.sh --wait"
+# Showcase 4: Marcus's personal assistant (OpenShell sandbox, sign-in client, MaaS key in its provider, night job).
+# The openshell CLI 0.1.7 signs in without a browser (scripts/openshell-login.sh).
+if command -v openshell >/dev/null; then
+  oc rollout status statefulset/openshell -n openshell --timeout=600s >/dev/null 2>&1 || true
+  scripts/assistant-provision.sh marcus || warn "Marcus's assistant not provisioned" "scripts/assistant-provision.sh marcus"
+else warn "openshell CLI 0.1.7 not on PATH: Marcus's assistant not provisioned" "scripts/assistant-provision.sh marcus"; fi
 scripts/status.sh || true
 
 [ -n "$WARNS" ] && printf '\n\033[1;33mFinished with warnings (each line: what, then the command to re-run):\033[0m%b\n' "$WARNS"

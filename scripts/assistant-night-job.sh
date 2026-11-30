@@ -6,10 +6,16 @@
 #   rpc   one OpenClaw admin RPC call (JSON out)
 # The job's tool calls go through the sandbox supervisor, which injects the agent's own Keycloak token (agent-<owner>);
 # no user token of the owner is involved. Calls reach OpenClaw on loopback inside the sandbox (openshell sandbox exec,
-# OpenShell admin CLI signed in, as for the provisioning script) with the owner's identity headers.
+# OpenShell admin CLI, signed in by scripts/openshell-login.sh when needed) with the owner's identity headers.
 set -euo pipefail
 OWNER="${1:?usage: $0 <owner> run|last|rpc <method> [params-json]}"; CMD="${2:-run}"
 export OPENSHELL_GATEWAY="${OPENSHELL_GATEWAY:-parasol}"
+PF=""; trap '[ -z "$PF" ] || kill "$PF" 2>/dev/null || true' EXIT
+if ! curl -sk -m 3 -o /dev/null https://localhost:18080/; then   # the private gateway, through oc port-forward
+  oc port-forward -n openshell pod/openshell-0 18080:8080 >/dev/null 2>&1 & PF=$!
+  for _ in $(seq 1 15); do curl -sk -m 2 -o /dev/null https://localhost:18080/ && break; sleep 1; done
+fi
+openshell workspace list >/dev/null 2>&1 </dev/null || "$(dirname "$0")/openshell-login.sh" >/dev/null
 rpc() {
   openshell sandbox exec "$OWNER" --workspace parasol-assistants --no-tty -- curl -sS -m 60 -X POST \
     http://127.0.0.1:18789/api/v1/admin/rpc -H "x-forwarded-preferred-username: $OWNER" -H 'x-forwarded-proto: https' \

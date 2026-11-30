@@ -7,3 +7,4 @@ kind: Kustomization
 namespace: openshell
 resources:
   - signin-marcus.yaml
+  - serviceaccount-provisioner.yaml

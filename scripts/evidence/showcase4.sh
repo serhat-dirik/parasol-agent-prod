@@ -9,8 +9,8 @@
 #               gateway and do nothing at the proxy; no Secret in openshell holds a sign-in credential
 #   identity    one tool call from inside Marcus's sandbox (no credential in it): the supervisor adds the assistant's
 #               own token, and the MCP gateway and the mail server log it as user=marcus agent=agent-marcus
-# The sandbox check uses the openshell CLI, signed in through Keycloak (OIDC) to the gateway registered as
-# "parasol" (OPENSHELL_GATEWAY), over oc port-forward to https://localhost:18080 (started here when not running).
+# The sandbox checks use the openshell CLI, signed in through Keycloak (OIDC, scripts/openshell-login.sh when not signed
+# in) to the gateway "parasol" (OPENSHELL_GATEWAY), over oc port-forward to https://localhost:18080 (started here).
 . "$(dirname "$0")/lib.sh"
 
 NS=parasol-assistants
@@ -46,10 +46,8 @@ cli_ready() {  # port-forward to the gateway (if none) and a signed-in CLI
     for _ in 1 2 3 4 5 6 7 8 9 10; do curl -sk -m 2 -o /dev/null https://localhost:18080/ && break; sleep 1; done
   fi
   openshell workspace list </dev/null >/dev/null 2>&1 && return 0
-  echo "  the CLI is not signed in to gateway '$OPENSHELL_GATEWAY'. Once:"
-  echo "    openshell gateway add https://localhost:18080 --name $OPENSHELL_GATEWAY --oidc-issuer https://sso.apps.$DOMAIN/realms/parasol --oidc-client-id openshell-cli"
-  echo "    oc get secret openshell-server-tls -n openshell -o jsonpath='{.data.ca\\.crt}' | base64 -d > \"\${XDG_CONFIG_HOME:-\$HOME/.config}/openshell/gateways/$OPENSHELL_GATEWAY/mtls/ca.crt\""
-  echo "    openshell gateway login $OPENSHELL_GATEWAY     # browser, Keycloak realm parasol, a user with openshell-cli role openshell-admin"
+  scripts/openshell-login.sh >/dev/null && openshell workspace list </dev/null >/dev/null 2>&1 && return 0
+  echo "  the CLI cannot sign in to gateway '$OPENSHELL_GATEWAY' (scripts/openshell-login.sh: Keycloak client openshell-provisioner)"
   return 1
 }
 

@@ -169,20 +169,29 @@ export OPENSHELL_GATEWAY="${OPENSHELL_GATEWAY:-parasol}"
 OS=(--workspace "$WS")
 osh() { openshell "$@" </dev/null; }
 sx() { osh sandbox exec "$SBX" "${OS[@]}" --no-tty -- "$@"; }   # run a command in the sandbox
+q() { local o; o="$("$@" 2>&1)" || { echo "$o"; echo "failed: $*"; return 1; }; }   # quiet unless it fails
 
 command -v openshell >/dev/null || { echo "openshell CLI 0.1.7 not on PATH"; exit 1; }
 oc get maasmodelref "$MODEL" -n models-as-a-service >/dev/null 2>&1 || { echo "MaaS model $MODEL missing (ASSISTANT_MODEL_NAME, bootstrap.sh)"; exit 1; }
-PF="" TMP="$(mktemp -d)"
-trap 'rm -rf "$HDR" "$TMP"; [ -z "$PF" ] || kill "$PF" 2>/dev/null || true' EXIT
+NS_T=parasol-maas-tiers PF="" TMP="$(mktemp -d)" KEY_POD="" ORPHAN_KEY=""
+cleanup() {
+  # a key minted but not stored in its provider is revoked; the mint pod goes
+  [ -z "$ORPHAN_KEY" ] || maas revoke "$ORPHAN_KEY" || echo "COULD NOT REVOKE MaaS key $ORPHAN_KEY: revoke it (DELETE /maas-api/v1/api-keys/$ORPHAN_KEY)"
+  [ -z "$KEY_POD" ] || oc -n "$NS_T" delete pod "$KEY_POD" --wait=false >/dev/null 2>&1 || true
+  rm -rf "$HDR" "$TMP"; [ -z "$PF" ] || kill "$PF" 2>/dev/null || true
+}
+trap cleanup EXIT
 if ! curl -sk -m 3 -o /dev/null https://localhost:18080/; then
   oc port-forward -n openshell pod/openshell-0 18080:8080 >/dev/null 2>&1 & PF=$!
   for _ in $(seq 1 15); do curl -sk -m 2 -o /dev/null https://localhost:18080/ && break; sleep 1; done
 fi
-osh workspace list >/dev/null 2>&1 || { echo "openshell CLI not signed in to gateway $OPENSHELL_GATEWAY: see scripts/evidence/showcase4.sh"; exit 1; }
+# OpenShell admin without a browser: a fresh 20-minute token for Keycloak client openshell-provisioner
+"$REPO/scripts/openshell-login.sh"
+q osh workspace list
 
 # workspace (gateway state, not a Kubernetes object)
 if osh workspace list | awk '{print $1}' | grep -qx "$WS"; then echo "workspace $WS exists"
-else osh workspace create --name "$WS" | tail -1; fi
+else q osh workspace create --name "$WS"; echo "workspace $WS created"; fi
 
 # provider profiles, rendered for this cluster and model; the description carries the hash of what was imported, an
 # update (it needs the current resource_version) only when it changed
@@ -193,14 +202,14 @@ for p in agent-identity maas-assistant; do
   sed "s|^description: .*|& [rev $rev]|" "$TMP/p.yaml" > "$TMP/profile-$p.yaml"
   cur="$(osh profile export "parasol-$p" "${OS[@]}" 2>/dev/null || true)"
   if [ -z "$cur" ]; then
-    osh profile import "${OS[@]}" --file "$TMP/profile-$p.yaml" | tail -1
+    q osh profile import "${OS[@]}" --file "$TMP/profile-$p.yaml"; echo "profile parasol-$p $rev imported"
   elif grep -q "\[rev $rev\]" <<<"$cur"; then
     echo "profile parasol-$p $rev exists"
   else
     sed -i.bak "1a\\
 resource_version: $(awk '/^resource_version:/ {print $2}' <<<"$cur")
 " "$TMP/profile-$p.yaml"
-    osh profile update "${OS[@]}" --file "$TMP/profile-$p.yaml" "parasol-$p" | tail -1
+    q osh profile update "${OS[@]}" --file "$TMP/profile-$p.yaml" "parasol-$p"; echo "profile parasol-$p $rev updated"
   fi
 done
 
@@ -294,14 +303,14 @@ cfg_rev="$(cat "$TMP/openclaw.json" "$ENVDIR"/persona/* | shasum -a 256 | cut -c
 if [ "$(sx cat /sandbox/.openclaw/.parasol-config-rev 2>/dev/null | tr -d '\r')" = "$cfg_rev" ]; then
   echo "sandbox $SBX: configuration $cfg_rev already uploaded"
 else
-  sx mkdir -p -m 700 /sandbox/.openclaw/workspace >/dev/null
-  osh sandbox upload "$SBX" "${OS[@]}" "$TMP/openclaw.json" /sandbox/.openclaw/openclaw.json >/dev/null 2>&1
+  q sx mkdir -p -m 700 /sandbox/.openclaw/workspace
+  q osh sandbox upload "$SBX" "${OS[@]}" "$TMP/openclaw.json" /sandbox/.openclaw/openclaw.json
   # one file at a time from outside the Git tree (a file inside it uploads as a directory of that name)
   for f in "$ENVDIR"/persona/*; do
-    n="$(basename "$f")"; cp "$f" "$TMP/$n"; sx rm -rf "/sandbox/.openclaw/workspace/$n" >/dev/null
-    osh sandbox upload "$SBX" "${OS[@]}" "$TMP/$n" "/sandbox/.openclaw/workspace/$n" >/dev/null 2>&1
+    n="$(basename "$f")"; cp "$f" "$TMP/$n"; q sx rm -rf "/sandbox/.openclaw/workspace/$n"
+    q osh sandbox upload "$SBX" "${OS[@]}" "$TMP/$n" "/sandbox/.openclaw/workspace/$n"
   done
-  sx sh -c "chmod 600 /sandbox/.openclaw/openclaw.json && echo $cfg_rev > /sandbox/.openclaw/.parasol-config-rev" >/dev/null
+  q sx sh -c "chmod 600 /sandbox/.openclaw/openclaw.json && echo $cfg_rev > /sandbox/.openclaw/.parasol-config-rev"
   echo "sandbox $SBX: configuration $cfg_rev uploaded (openclaw.json, persona $(cd "$ENVDIR/persona" && echo *))"
 fi
 
@@ -311,8 +320,8 @@ if [ "$(sx cat /sandbox/parasol-catalog/skills/.catalog-rev 2>/dev/null | tr -d 
   echo "sandbox $SBX: skill catalog $cat_rev already published"
 else
   mkdir -p "$TMP/skills"; cp -R "$ENVDIR/skill-catalog/." "$TMP/skills/"; echo "$cat_rev" > "$TMP/skills/.catalog-rev"
-  sx sh -c 'rm -rf /sandbox/parasol-catalog/skills && mkdir -p /sandbox/parasol-catalog' >/dev/null
-  osh sandbox upload "$SBX" "${OS[@]}" "$TMP/skills" /sandbox/parasol-catalog/ --no-git-ignore >/dev/null 2>&1
+  q sx sh -c 'rm -rf /sandbox/parasol-catalog/skills && mkdir -p /sandbox/parasol-catalog'
+  q osh sandbox upload "$SBX" "${OS[@]}" "$TMP/skills" /sandbox/parasol-catalog/ --no-git-ignore
   echo "sandbox $SBX: skill catalog $cat_rev published ($(cd "$ENVDIR/skill-catalog" && echo */ | tr -d /))"
 fi
 
@@ -326,16 +335,16 @@ echo "sandbox $SBX: OpenClaw up"
 
 # exposure for the sign-in proxy (strip: the gateway drops any Authorization header from the caller)
 if osh service get "$SBX" ui "${OS[@]}" >/dev/null 2>&1; then echo "exposure $SBX/ui exists"
-else osh service expose "$SBX" 18789 ui "${OS[@]}" | tail -1; fi
+else q osh service expose "$SBX" 18789 ui "${OS[@]}"; echo "exposure $SBX/ui created (strip)"; fi
 
 # night job: an OpenClaw automation (its own scheduler, in the sandbox), upserted by its declarationKey through
-# OpenClaw's admin RPC on loopback as the owner; the description carries the hash of the definition
-job="$(render "$ENVDIR/night-job.json")"
-job_rev="$(shasum -a 256 <<<"$job" | cut -c1-16)"
-job="$(jq -c --arg r "$job_rev" '.description += " [rev " + $r + "]"' <<<"$job")"
+# OpenClaw's admin RPC on loopback as the owner (the same job is replaced, never duplicated), only when it differs
+job="$(render "$ENVDIR/night-job.json" | jq -c .)"
 rpc() { "$REPO/scripts/assistant-night-job.sh" "$OWNER" rpc "$@"; }
-if rpc cron.list '{}' | jq -e --arg r "[rev $job_rev]" '.payload.jobs[] | select(.declarationKey == "parasol:night-mail-check" and (.description | endswith($r)))' >/dev/null; then
-  echo "night job night-mail-check $job_rev exists"
+if rpc cron.list '{}' | jq -e --argjson d "$job" '.payload.jobs[] | select(.declarationKey == $d.declarationKey)
+     | select(.schedule == $d.schedule and .payload.message == $d.payload.message and .sessionTarget == $d.sessionTarget
+              and .delivery.mode == $d.delivery.mode and .enabled == $d.enabled)' >/dev/null; then
+  echo "night job night-mail-check exists ($(jq -r .schedule.expr <<<"$job"))"
 else
   rpc cron.add "$job" | jq -re 'select(.ok) | (.payload.job // .payload) | "night job \(.name) set, schedule \(.schedule.expr)"' \
     || { echo "night job not set"; exit 1; }

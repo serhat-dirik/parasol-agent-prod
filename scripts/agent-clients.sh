@@ -23,6 +23,8 @@
 #    gitops/platform/keycloak/realm-import.yaml (exactly its composites); the data groups marked there with
 #    agent-ceiling=true; group 'agents'; user-profile attributes type and owner (admin-only) and agent_tools (the
 #    owner's ticks, user-editable checkboxes in the Account Console, options = the ceiling's tools)
+#  - openshell-provisioner: OpenShell gateway admin (client role openshell-cli:openshell-admin) for the assistant
+#    provisioning, authenticated by ServiceAccount openshell/openshell-provisioner (scripts/openshell-login.sh)
 # Mirrored into gitops/platform/keycloak/realm-import.yaml. Nothing secret is created or printed.
 set -euo pipefail
 
@@ -203,6 +205,39 @@ kc "$API/users?briefRepresentation=false&max=1000" | jq -c --argjson tools "$TOO
       kc -X PUT "$API/users/$(jq -r .id <<<"$u")" -d "$(jq -c --argjson tools "$TOOLS" '.attributes.agent_tools |= map(select(IN($tools[])))' <<<"$u")" \
         -o /dev/null -w "$(jq -r .username <<<"$u") agent_tools: dropped $(jq -r --argjson tools "$TOOLS" '[.attributes.agent_tools[] | select(IN($tools[]) | not)] | join(" ")' <<<"$u") http=%{http_code}\n"
     done
+
+# --- OpenShell provisioner: the admin identity of scripts/assistant-provision.sh at the OpenShell gateway, without a
+#     browser and without a secret. It authenticates with a short-lived token of ServiceAccount
+#     openshell/openshell-provisioner (gitops/envs/assistant-secured; only cluster admins mint tokens there) and gets
+#     client role openshell-cli:openshell-admin (the role the gateway checks) and audience openshell-cli. Tokens live
+#     20 minutes; there is no refresh token: scripts/openshell-login.sh takes a new one. ---
+OCID="$(cuuid openshell-cli)"
+if [ -n "$OCID" ]; then
+  PJSON="$(jq -nc '{clientId:"openshell-provisioner", name:"OpenShell gateway admin for assistant provisioning",
+    enabled:true, protocol:"openid-connect", publicClient:false, clientAuthenticatorType:"federated-jwt",
+    serviceAccountsEnabled:true, standardFlowEnabled:false, implicitFlowEnabled:false, directAccessGrantsEnabled:false,
+    fullScopeAllowed:false,
+    attributes:{"jwt.credential.issuer":"openshift-sa", "jwt.credential.sub":"system:serviceaccount:openshell:openshell-provisioner",
+      "access.token.lifespan":"1200", "standard.token.exchange.enabled":"false"},
+    defaultClientScopes:["basic","roles"], optionalClientScopes:[]}')"
+  PCID="$(cuuid openshell-provisioner)"
+  if [ -z "$PCID" ]; then
+    kc -X POST "$API/clients" -d "$PJSON" -o /dev/null -w "client openshell-provisioner create http=%{http_code}\n"
+    PCID="$(cuuid openshell-provisioner)"
+  else
+    kc -X PUT "$API/clients/$PCID" -d "$PJSON" -o /dev/null -w "client openshell-provisioner update http=%{http_code}\n"
+  fi
+  kc "$API/clients/$PCID/protocol-mappers/models" | jq -e '.[] | select(.name=="audience-openshell-cli")' >/dev/null \
+    || kc -X POST "$API/clients/$PCID/protocol-mappers/models" -d '{"name":"audience-openshell-cli","protocol":"openid-connect",
+      "protocolMapper":"oidc-audience-mapper","config":{"included.client.audience":"openshell-cli","access.token.claim":"true",
+      "id.token.claim":"false","introspection.token.claim":"true"}}' -o /dev/null -w "openshell-provisioner audience openshell-cli http=%{http_code}\n"
+  OA="$(kc "$API/clients/$OCID/roles/openshell-admin" | jq -c '[.]')"
+  PSA="$(kc "$API/clients/$PCID/service-account-user" | jq -r .id)"
+  kc -X POST "$API/users/$PSA/role-mappings/clients/$OCID" -d "$OA" -o /dev/null -w "openshell-provisioner -> openshell-cli:openshell-admin http=%{http_code}\n"
+  kc -X POST "$API/clients/$PCID/scope-mappings/clients/$OCID" -d "$OA" -o /dev/null -w "openshell-provisioner scope openshell-cli:openshell-admin http=%{http_code}\n"
+else
+  echo "client openshell-cli missing (scripts/portal-users.sh): openshell-provisioner not created"
+fi
 
 # --- audience mappers: who may exchange whose token ---
 audience() {  # $1 client that issues/receives the token  $2 audience client added to it
