@@ -19,7 +19,7 @@
 #   AGENT_MODEL     upstream model id of the agent (default qwen3-14b)
 #   GUARD_MODEL     upstream model id of the guard detector, must return logprobs (default granite-guardian-3-1-8b)
 #   JUDGE_MODEL     upstream model id of the evaluation judge (default gpt-oss-120b)
-#   ASSISTANT_MODEL upstream model id of the personal assistant; must stream tool calls (default gpt-oss-120b)
+#   ASSISTANT_MODEL upstream model id of the personal assistant; must stream tool calls (default qwen38-27b)
 #   REPO_URL        Git URL Argo CD syncs from (default: this repo's origin)
 #   REPO_REVISION   branch/tag (default: main)
 #   RHOAI_CHANNEL / RHOAI_CSV   OpenShift AI channel / pinned CSV (default stable-3.x / rhods-operator.3.5.2)
@@ -41,12 +41,12 @@ for t in oc kustomize envsubst openssl python3 curl jq; do command -v $t >/dev/n
 python3 -c 'import yaml' 2>/dev/null || { echo "bootstrap.sh: python3 needs PyYAML" >&2; exit 1; }
 export AGENT_MODEL="${AGENT_MODEL:-qwen3-14b}"
 export GUARD_MODEL="${GUARD_MODEL:-granite-guardian-3-1-8b}" JUDGE_MODEL="${JUDGE_MODEL:-gpt-oss-120b}"
-export ASSISTANT_MODEL="${ASSISTANT_MODEL:-gpt-oss-120b}"
+export ASSISTANT_MODEL="${ASSISTANT_MODEL:-qwen38-27b}"
 # Kubernetes object names derived from a model id (DNS-1123: lower case, [a-z0-9-], max 63); the defaults map to themselves
 dns_name() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g' | cut -c1-63 | sed -E 's/^-+|-+$//g'; }
 export AGENT_MODEL_NAME="$(dns_name "$AGENT_MODEL")" GUARD_MODEL_NAME="$(dns_name "$GUARD_MODEL")" JUDGE_MODEL_NAME="$(dns_name "$JUDGE_MODEL")"
 # The assistant gets its own MaaS object: the id clients send is the object name, and it must not equal the judge's
-# when both roles use the same model (both default to gpt-oss-120b).
+# when both roles use the same model.
 export ASSISTANT_MODEL_NAME="$(dns_name "assistant-$ASSISTANT_MODEL")"
 export REPO_URL="${REPO_URL:-$(git remote get-url origin 2>/dev/null || echo https://github.com/CHANGEME/parasol-agent-prod.git)}"
 export REPO_REVISION="${REPO_REVISION:-main}"

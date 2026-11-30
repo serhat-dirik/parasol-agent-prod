@@ -186,7 +186,7 @@ ENVDIR="$REPO/gitops/envs/assistant-secured"
 COMMON="$REPO/gitops/envs/assistant-common"   # persona, skill catalog and night job, shared with the unsecured side
 WS=parasol-assistants
 SBX="$OWNER"
-MODEL="${ASSISTANT_MODEL_NAME:-assistant-gpt-oss-120b}"
+MODEL="${ASSISTANT_MODEL_NAME:-assistant-qwen38-27b}"
 IMAGE=ghcr.io/openclaw/openclaw@sha256:00929d7ac24933c827524f6c8ef69b30cc2196afee91266a3c4ad95f16cb7300
 FIXER_IMAGE=registry.access.redhat.com/ubi9/ubi-minimal@sha256:08d4c70f1baf6537a0728656cf7942d561e74a35916509d205b6519861266352
 PY_IMAGE=registry.access.redhat.com/ubi9/python-312@sha256:5a0471c98fc10017d011c16b7615cd1d7f157d796f89eb4900ca0dc6c87384cf
@@ -302,7 +302,7 @@ else
 fi
 
 # sandbox: OpenClaw by digest; its main process waits for the uploaded config and the sticky bit
-sed "s|/models-as-a-service/assistant-gpt-oss-120b/|/models-as-a-service/$MODEL/|" \
+sed "s|/models-as-a-service/[^/]*/v1/chat/completions|/models-as-a-service/$MODEL/v1/chat/completions|" \
   "$REPO/gitops/platform/openshell/policy-normal.yaml" > "$TMP/policy-normal.yaml"
 state() { osh sandbox list "${OS[@]}" 2>/dev/null | awk -v n="$SBX" '$1 == n {print $NF}'; }
 if [ "$(state)" = Stopped ]; then

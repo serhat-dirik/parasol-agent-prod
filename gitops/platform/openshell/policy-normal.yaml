@@ -19,7 +19,7 @@ network_policies:
         protocol: rest
         enforcement: enforce
         rules:
-          - allow: {method: POST, path: /models-as-a-service/assistant-gpt-oss-120b/v1/chat/completions}
+          - allow: {method: POST, path: /models-as-a-service/assistant-qwen38-27b/v1/chat/completions}
     binaries:
       - {path: /usr/local/bin/node}
   mcp_gateway:

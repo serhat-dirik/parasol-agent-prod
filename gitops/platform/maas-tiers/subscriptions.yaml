@@ -2,7 +2,7 @@
 #   parasol-tier-prod   -> AGENT_MODEL_NAME         (prod; THE agent model both portals run; tested with qwen3-14b)
 #   parasol-tier-guard  -> GUARD_MODEL              (guard; detector for P1-GUARDIAN; tested with granite-guardian-3-1-8b)
 #                          + qwen3-14b              (the NeMo injection judge, guardrails-nemo)
-#   parasol-tier-assistant -> ASSISTANT_MODEL_NAME  (the personal assistant, OpenClaw; tested with gpt-oss-120b)
+#   parasol-tier-assistant -> ASSISTANT_MODEL_NAME  (the personal assistant, OpenClaw; tested with qwen38-27b)
 #
 # These are the only two models the demo actually exercises, so the "Models as a Service" dashboard lists
 # exactly two external models, each on a tier with a budget and its own key. llama-scout-17b and
@@ -23,7 +23,7 @@
 # Priorities (111/91/71) differ from the operational 50/10.
 #
 # The assistant model is declared here like the guard model, under its own object name ASSISTANT_MODEL_NAME =
-# "assistant-" + the DNS-1123 form of ASSISTANT_MODEL (assistant-gpt-oss-120b by default). Clients send the object
+# "assistant-" + the DNS-1123 form of ASSISTANT_MODEL (assistant-qwen38-27b by default). Clients send the object
 # name as "model", so it must not equal the judge's (gpt-oss-120b, platform-rhoai) when both use the same model.
 # Upstream key Secret maas-upstream-assistant.
 apiVersion: v1

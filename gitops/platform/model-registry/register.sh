@@ -8,7 +8,7 @@
 set -euo pipefail
 : "${AGENT_ENDPOINT:?export the install contract (AGENT_ENDPOINT, AGENT_MODEL) or source scripts/load-credentials.sh}"
 export AGENT_MODEL="${AGENT_MODEL:-qwen3-14b}" JUDGE_MODEL="${JUDGE_MODEL:-gpt-oss-120b}" GUARD_MODEL="${GUARD_MODEL:-granite-guardian-3-1-8b}"
-export ASSISTANT_MODEL="${ASSISTANT_MODEL:-gpt-oss-120b}"
+export ASSISTANT_MODEL="${ASSISTANT_MODEL:-qwen38-27b}"
 dns_name() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g' | cut -c1-63 | sed -E 's/^-+|-+$//g'; }
 export AGENT_MODEL_NAME="${AGENT_MODEL_NAME:-$(dns_name "$AGENT_MODEL")}" GUARD_MODEL_NAME="${GUARD_MODEL_NAME:-$(dns_name "$GUARD_MODEL")}" \
   JUDGE_MODEL_NAME="${JUDGE_MODEL_NAME:-$(dns_name "$JUDGE_MODEL")}" GUARD_ENDPOINT="${GUARD_ENDPOINT:-}" JUDGE_ENDPOINT="${JUDGE_ENDPOINT:-}"

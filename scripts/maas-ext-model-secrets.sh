@@ -9,7 +9,7 @@
 #   Secret maas-upstream-agent         -> AGENT_MODEL (the agent model both portals run; default qwen3-14b)
 #   Secret maas-upstream-guard         -> GUARD_MODEL (guard-tier detector; default granite-guardian-3-1-8b)
 #   Secret maas-upstream-judge         -> JUDGE_MODEL (evaluation judge; default gpt-oss-120b; skipped without JUDGE_KEY)
-#   Secret maas-upstream-assistant     -> ASSISTANT_MODEL (personal assistant; default gpt-oss-120b; required, like AGENT_KEY and GUARD_KEY)
+#   Secret maas-upstream-assistant     -> ASSISTANT_MODEL (personal assistant; default qwen38-27b; required, like AGENT_KEY and GUARD_KEY)
 set -euo pipefail
 : "${AGENT_KEY:?set AGENT_KEY (or source scripts/load-credentials.sh)}"
 : "${GUARD_KEY:?set GUARD_KEY (or source scripts/load-credentials.sh)}"

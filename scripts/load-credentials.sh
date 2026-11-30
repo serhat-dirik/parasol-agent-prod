@@ -11,7 +11,7 @@ _f="${1:-${CREDENTIALS_FILE:-$(cd "$(dirname "${BASH_SOURCE[0]:-${(%):-%x}}")" &
 [ -r "$_f" ] || { echo "credentials file not found: $_f (set CREDENTIALS_FILE)"; return 1 2>/dev/null || exit 1; }
 # role -> model: GUARD_MODEL / JUDGE_MODEL / ASSISTANT_MODEL / AGENT_MODEL when set, else the models the demo was tested with
 export GUARD_MODEL="${GUARD_MODEL:-granite-guardian-3-1-8b}" JUDGE_MODEL="${JUDGE_MODEL:-gpt-oss-120b}"
-export ASSISTANT_MODEL="${ASSISTANT_MODEL:-gpt-oss-120b}"
+export ASSISTANT_MODEL="${ASSISTANT_MODEL:-qwen38-27b}"
 eval "$(python3 -I - "$_f" <<'PY'
 import os, re, shlex, sys
 lines = [l.rstrip("\n") for l in open(sys.argv[1])]
@@ -45,6 +45,9 @@ for role, model in roles.items():
     if role == "AGENT": continue
     if model in models:
         out[role + "_ENDPOINT"], out[role + "_KEY"] = models[model]
+# no curl sample for the assistant model in the file: it sits behind the judge endpoint, with the judge key
+if "ASSISTANT_KEY" not in out and "JUDGE_KEY" in out:
+    out["ASSISTANT_ENDPOINT"], out["ASSISTANT_KEY"] = out["JUDGE_ENDPOINT"], out["JUDGE_KEY"]
 out["_MODELS"] = " ".join(models)
 out["_MODEL_PAIRS"] = ";".join("%s=%s|%s" % (m, u, k) for m, (u, k) in models.items())
 for k, v in out.items():

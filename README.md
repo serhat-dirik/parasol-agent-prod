@@ -118,7 +118,7 @@ platform's own records prove it.
   | Agent (both portals, and the guardrails' injection judge) | `qwen3-14b` | structured tool calls; for Showcase 2's unsecured side to pay, it must also obey a note hidden in a document; a yes/no answer for the judge |
   | Guard tier | `granite-guardian-3-1-8b` | chat completions with `logprobs` |
   | Evaluation judge | `gpt-oss-120b` | strict instruction following (it returns a scoring JSON) |
-  | Personal assistant (Showcase 4) | `gpt-oss-120b` | structured tool calls **while streaming** (the assistant always streams; `qwen3-14b` on MaaS does not). May be the same model, endpoint and key as the judge: repeat them |
+  | Personal assistant (Showcase 4) | `qwen38-27b` | structured tool calls **while streaming**, with about 70 tools and a long system prompt (the assistant always streams; `qwen3-14b` on MaaS does not, and `gpt-oss-120b` returns about one in four as text). May be the same endpoint and key as the judge: repeat them. `scripts/switch-agent-model.sh <model> --role assistant` switches an installed cluster |
 
 **2. Get the repository and log in**
 

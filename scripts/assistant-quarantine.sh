@@ -43,8 +43,8 @@ on)
 off)
   # the model path of policy-normal: the one the model provider's rule allows (it follows ASSISTANT_MODEL_NAME)
   model="$(full | grep -o '/models-as-a-service/[^/"]*/v1/chat/completions' | head -1 | cut -d/ -f3)"
-  model="${model:-${ASSISTANT_MODEL_NAME:-assistant-gpt-oss-120b}}"
-  sed "s|/models-as-a-service/assistant-gpt-oss-120b/|/models-as-a-service/$model/|" \
+  model="${model:-${ASSISTANT_MODEL_NAME:-assistant-qwen38-27b}}"
+  sed "s|/models-as-a-service/[^/]*/v1/chat/completions|/models-as-a-service/$model/v1/chat/completions|" \
     "$REPO/gitops/platform/openshell/policy-normal.yaml" > "$OS_TMP/policy-normal.yaml"
   q osh policy set "$OWNER" "${OS[@]}" --policy "$OS_TMP/policy-normal.yaml" --wait
   providers | grep -qx agent-identity || q osh sandbox provider attach "$OWNER" agent-identity "${OS[@]}" --wait
