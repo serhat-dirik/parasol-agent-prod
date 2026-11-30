@@ -8,6 +8,7 @@ resources:
   - config-tool-results.yaml
   - config-tool-descriptions.yaml
   - config-mail-results.yaml
+  - config-memory.yaml
   - nemoguardrails.yaml
   - networkpolicy.yaml
   - warmup.yaml
@@ -22,6 +23,9 @@ configMapGenerator:
     behavior: merge
     files: [actions.py]
   - name: nemo-parasol-mail-results
+    behavior: merge
+    files: [actions.py]
+  - name: nemo-parasol-memory
     behavior: merge
     files: [actions.py]
 generatorOptions:

@@ -3,6 +3,8 @@
 #   MCP gateway  POST /v1/checks             config parasol-tool-results (claims-db tool results)
 #   MCP gateway  POST /v1/checks             config parasol-mail-results (parasol-mail tool results; a hit opens a
 #                                            fraud review at the fraud-check Service, FRAUD_REVIEW_URL)
+#   memory scan  POST /v1/checks             config parasol-memory (assistants' long-term memory entries; CronJob
+#                                            assistant-memory-scan in openshell)
 #   onboarding tool-check POST /v1/checks    config parasol-tool-descriptions (vendor tool descriptions; Showcase 8)
 #   guardrails-proxy POST /v1/chat/completions config parasol-chat, rails only (user input, answers)
 # The operator creates Deployment, Service and Route "parasol-nemo". Without the auth annotation
@@ -33,6 +35,8 @@ spec:
       configMaps: [nemo-parasol-tool-descriptions]
     - name: parasol-mail-results
       configMaps: [nemo-parasol-mail-results]
+    - name: parasol-memory
+      configMaps: [nemo-parasol-memory]
   env:
     # Main model of every config = the request's "model" on this base URL (server _inject_model). The rails
     # make no main-model call; the judge action (actions.py) uses the same URL, key and JUDGE_MODEL.

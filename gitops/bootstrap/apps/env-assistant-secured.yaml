@@ -1,6 +1,6 @@
-# Showcase 4: the sign-in in front of Marcus's assistant (oauth2-proxy, Route assistant-marcus) in namespace openshell,
-# where only Argo CD may create workloads. The sandbox, its providers, configuration and the Keycloak clients come from
-# scripts/assistant-provision.sh marcus.
+# Showcase 4: the sign-in in front of Marcus's assistant (oauth2-proxy, Route assistant-marcus) and the assistants'
+# memory scan (CronJob assistant-memory-scan) in namespace openshell, where only Argo CD may create workloads. The sandbox,
+# its providers, configuration and the Keycloak clients come from scripts/assistant-provision.sh marcus.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -25,5 +25,11 @@ spec:
             - op: replace
               path: /data/OAUTH2_PROXY_REDIRECT_URL
               value: https://assistant-marcus-openshell.apps.${CLUSTER_DOMAIN}/oauth2/callback
+        - target: {kind: CronJob, name: assistant-memory-scan}   # its ServiceAccount token's audience: the realm issuer
+          patch: |-
+            - {op: test, path: /spec/jobTemplate/spec/template/spec/volumes/3/name, value: token}
+            - op: replace
+              path: /spec/jobTemplate/spec/template/spec/volumes/3/projected/sources/0/serviceAccountToken/audience
+              value: https://sso.apps.${CLUSTER_DOMAIN}/realms/parasol
   syncPolicy:
     automated: {prune: true, selfHeal: true}

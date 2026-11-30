@@ -2,7 +2,7 @@
 # MCP gateway's broker-router (mcp-system, label app.kubernetes.io/name=mcp-gateway, set by the MCP gateway
 # controller) and from the guardrails proxy (its own `guardrails` policy already allows egress to pods in this
 # namespace), and from the release eval (parasol-build: the agent-eval task and the seed Job), which runs every
-# claims-db fixture result through the same check the gateway applies, and the onboarding tool-check and the runtime tool scanner
+# claims-db fixture result through the same check the gateway applies, the assistants' memory scan (openshell), and the onboarding tool-check and the runtime tool scanner
 # (Showcase 8: a vendor's tool descriptions and contract results). Not from the router: the operator's Route stays unreachable. Egress: the in-cluster MaaS gateway
 # (judge calls), the OTel collector and the fraud-check agent (the fraud review of parasol-mail-results); DNS comes from
 # allow-dns. No internet.
@@ -37,6 +37,10 @@ spec:
             matchLabels: {kubernetes.io/metadata.name: parasol-build}
           podSelector:
             matchLabels: {job-name: parasol-eval-seed}
+        - namespaceSelector:   # the assistants' memory scan (namespace openshell is GitOps-only: the label is honest)
+            matchLabels: {kubernetes.io/metadata.name: openshell}
+          podSelector:
+            matchLabels: {app: assistant-memory-scan}
         - namespaceSelector:   # the release gate as an EvalHub job (provider parasol-agent-gate)
             matchLabels: {kubernetes.io/metadata.name: parasol-eval}
           podSelector:
