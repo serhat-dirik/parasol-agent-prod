@@ -1,11 +1,15 @@
 #!/usr/bin/env bash
-# Switch the agent model (the model both portals run) on an installed cluster, without reinstalling.
-#   scripts/switch-agent-model.sh <model-id> [--endpoint URL] [--free-only] [--dry-run]
-#     <model-id>     upstream model id at the endpoint (AGENT_MODEL), e.g. llama-scout-17b
-#     --endpoint     OpenAI-compatible base URL ending in /v1 (AGENT_ENDPOINT); default: install.env, else the current one
-#     --free-only    switch only the unsecured portal (parasol-free); the secured side keeps the released model
+# Switch the agent model (the model both portals run), or the personal assistant's model, on an installed cluster,
+# without reinstalling.
+#   scripts/switch-agent-model.sh <model-id> [--role agent|assistant] [--endpoint URL] [--free-only] [--dry-run]
+#     <model-id>     upstream model id at the endpoint (AGENT_MODEL, or ASSISTANT_MODEL), e.g. llama-scout-17b
+#     --role         agent (default) or assistant (both of Marcus's personal assistants, Showcase 4)
+#     --endpoint     OpenAI-compatible base URL ending in /v1 (AGENT_ENDPOINT or ASSISTANT_ENDPOINT); default: install.env,
+#                    else the current one
+#     --free-only    agent only: switch only the unsecured portal (parasol-free); the secured side keeps the released model
 #     --dry-run      print what would change, change nothing
-#   AGENT_KEY (environment or install.env) is the endpoint's API key; needed only when the key changes. Never printed.
+#   AGENT_KEY / ASSISTANT_KEY (environment or install.env) is the endpoint's API key; needed only when the key changes.
+#   Never printed.
 #
 # Full switch (default), in the order bootstrap.sh uses:
 #   1 upstream key Secrets: maas-upstream-agent (MaaS) and parasol-free/maas-credentials (free portal)
@@ -19,13 +23,25 @@
 # Not covered (backlog item 6, release side): the secured portal switches at once, before a release evaluated the new
 # model; the release gate's model-alone bar (env-secured parasol.example/model-only-baseline) was measured on the
 # previous model, so the first release on the new model can fail that condition.
+#
+# --role assistant, in the order bootstrap.sh uses:
+#   1 MaaS: ExternalModel/MaaSModelRef assistant-<model> (gitops/platform/maas-tiers, as bootstrap renders it; upstream key
+#     Secret maas-upstream-assistant only with ASSISTANT_KEY), subscription parasol-tier-assistant and MaaSAuthPolicy
+#     parasol-tier-access renamed to it, the old assistant-<model> objects deleted. The owners' MaaS keys stay valid.
+#   2 unsecured: Secret parasol-assistant-free/assistant-model (ASSISTANT_MODEL, ASSISTANT_ENDPOINT; the key only with
+#     ASSISTANT_KEY) and a restart of deploy/assistant-marcus (fresh state; its sidecar re-adds the night job)
+#   3 secured: scripts/assistant-provision.sh for every provisioned owner (CronJobs workspace-sticky-<owner>): provider
+#     profile, sandbox policy and OpenClaw configuration on the new model; a Stopped sandbox is started. Needs the
+#     openshell CLI 0.1.7.
+#   4 ASSISTANT_MODEL/ASSISTANT_ENDPOINT in install.env
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-usage() { sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
-NEW_MODEL="" NEW_ENDPOINT="" FREE_ONLY=0 DRY=0
+usage() { sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+NEW_MODEL="" NEW_ENDPOINT="" FREE_ONLY=0 DRY=0 ROLE=agent
 while [ $# -gt 0 ]; do
   case "$1" in
+    --role) ROLE="${2:?}"; shift 2; case "$ROLE" in agent|assistant) ;; *) usage;; esac;;
     --endpoint) NEW_ENDPOINT="${2:?}"; shift 2;;
     --free-only) FREE_ONLY=1; shift;;
     --dry-run) DRY=1; shift;;
@@ -35,16 +51,130 @@ while [ $# -gt 0 ]; do
   esac
 done
 [ -n "$NEW_MODEL" ] || usage
+[ "$ROLE" = agent ] || [ $FREE_ONLY = 0 ] || usage
 
 ENVF="${INSTALL_ENV:-install.env}"
 if [ -f "$ENVF" ]; then set -a; . "./${ENVF#./}"; set +a; fi
-for t in oc kustomize envsubst python3 curl; do command -v $t >/dev/null || { echo "$t is required" >&2; exit 1; }; done
+for t in oc kustomize envsubst python3 curl jq; do command -v $t >/dev/null || { echo "$t is required" >&2; exit 1; }; done
 
 # Same derivations as bootstrap.sh
 dns_name() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g' | cut -c1-63 | sed -E 's/^-+|-+$//g'; }
 host() { echo "$1" | sed -E 's#https?://([^/:]+).*#\1#'; }
 port() { local p; p="$(echo "$1" | sed -nE 's#https?://[^/:]+:([0-9]+).*#\1#p')"; echo "${p:-443}"; }
 cmval() { oc get cm agent-config -n "$1" -o jsonpath="{.data.$2}" 2>/dev/null || true; }
+asec() { oc get secret assistant-model -n parasol-assistant-free -o jsonpath="{.data.$1}" 2>/dev/null | base64 -d || true; }
+run() { if [ $DRY = 1 ]; then echo "  [dry run] $*" >&2; else "$@"; fi; }
+apply() { if [ $DRY = 1 ]; then oc apply --dry-run=server -f - | sed 's/^/  [dry run] /'; else oc apply -f -; fi; }
+setvar() { if grep -q "^$1=" "$ENVF"; then sed -i.bak "s#^$1=.*#$1=\"$2\"#" "$ENVF" && rm -f "$ENVF.bak"; else printf '%s="%s"\n' "$1" "$2" >> "$ENVF"; fi; }
+# preflight <endpoint> <key> <model>: the endpoint lists the model (skipped without a key)
+preflight() {
+  if [ -z "$2" ]; then echo "WARN: no key: no preflight, and the key Secrets are left as they are (same key assumed)"; return; fi
+  local f; f="$(mktemp)"
+  if curl -skf -m 20 -H "Authorization: Bearer $2" "${1%/}/models" -o "$f"; then
+    python3 - "$3" "$f" <<'PY' || { rm -f "$f"; exit 1; }
+import json, sys
+ids = [m.get("id") for m in json.load(open(sys.argv[2])).get("data", [])]
+if sys.argv[1] not in ids:
+    sys.exit(f"the endpoint does not list {sys.argv[1]}; it lists: {', '.join(i for i in ids if i)}")
+print(f"preflight: the endpoint lists {sys.argv[1]}")
+PY
+  else
+    echo "WARN: could not list the endpoint's models (key or URL wrong?); continuing"
+  fi
+  rm -f "$f"
+}
+# rename_ref <kind/name> <old> <new>: rename a model in a live MaaS object's modelRefs
+rename_ref() {
+  oc get "$1" -n models-as-a-service -o json | python3 -c '
+import json, sys
+o = json.load(sys.stdin); old, new = sys.argv[1], sys.argv[2]
+for m in o["spec"].get("modelRefs", []):
+    if m.get("name") == old: m["name"] = new
+for k in ("resourceVersion", "uid", "creationTimestamp", "generation", "managedFields"): o["metadata"].pop(k, None)
+o.pop("status", None); print(json.dumps(o))' "$2" "$3" | apply
+}
+
+if [ "$ROLE" = assistant ]; then
+  OLD_MODEL="$(asec ASSISTANT_MODEL)" OLD_ENDPOINT="$(asec ASSISTANT_ENDPOINT)"
+  [ -n "$OLD_MODEL" ] || { echo "parasol-assistant-free/assistant-model not found: is the assistant installed?" >&2; exit 1; }
+  export ASSISTANT_MODEL="$NEW_MODEL" ASSISTANT_ENDPOINT="${NEW_ENDPOINT:-${ASSISTANT_ENDPOINT:-$OLD_ENDPOINT}}"
+  export ASSISTANT_MODEL_NAME="$(dns_name "assistant-$ASSISTANT_MODEL")" ASSISTANT_HOST="$(host "$ASSISTANT_ENDPOINT")"
+  OLD_NAME="$(dns_name "assistant-$OLD_MODEL")"
+  OWNERS="$(oc get cronjob -n parasol-assistants -l parasol.io/owner -o jsonpath='{range .items[*]}{.metadata.labels.parasol\.io/owner}{"\n"}{end}' | sort -u | xargs)"
+  echo "assistant model: $OLD_MODEL @ $(host "$OLD_ENDPOINT")  ->  $ASSISTANT_MODEL @ $ASSISTANT_HOST (MaaS name $ASSISTANT_MODEL_NAME)"
+  echo "secured owners: ${OWNERS:-none}$([ $DRY = 1 ] && echo ', dry run')"
+  preflight "$ASSISTANT_ENDPOINT" "${ASSISTANT_KEY:-$(asec ASSISTANT_KEY)}" "$ASSISTANT_MODEL"
+
+  echo "== 1 MaaS: $ASSISTANT_MODEL_NAME on parasol-tier-assistant"
+  if [ -n "${ASSISTANT_KEY:-}" ]; then
+    oc -n models-as-a-service create secret generic maas-upstream-assistant --from-literal=api-key="$ASSISTANT_KEY" \
+      --dry-run=client -o yaml | apply >/dev/null
+    run oc -n models-as-a-service label secret maas-upstream-assistant inference.llm-d.ai/ipp-managed=true --overwrite >/dev/null
+    echo "key Secret maas-upstream-assistant $([ $DRY = 1 ] && echo "(dry run)" || echo written)"
+  fi
+  kustomize build gitops/platform/maas-tiers | envsubst '$ASSISTANT_HOST $ASSISTANT_MODEL $ASSISTANT_MODEL_NAME' | python3 -c '
+import sys, yaml
+docs = [d for d in yaml.safe_load_all(sys.stdin) if d and d["kind"] in ("ExternalModel", "MaaSModelRef") and d["metadata"]["name"] == sys.argv[1]]
+if len(docs) != 2: sys.exit("gitops/platform/maas-tiers: no ExternalModel/MaaSModelRef " + sys.argv[1])
+print(yaml.safe_dump_all(docs, sort_keys=False))' "$ASSISTANT_MODEL_NAME" | apply
+  # wait_ref <condition>: the new MaaSModelRef's condition True within 3 min (RuntimeReady: upstream healthy; Ready: also
+  # paired with a subscription and an auth policy)
+  wait_ref() {
+    [ $DRY = 0 ] || return 0
+    for i in $(seq 1 36); do
+      [ "$(oc get maasmodelref "$ASSISTANT_MODEL_NAME" -n models-as-a-service \
+        -o jsonpath="{.status.conditions[?(@.type==\"$1\")].status}" 2>/dev/null || true)" = True ] && return 0
+      echo "$(date +%T) MaaSModelRef $ASSISTANT_MODEL_NAME: $1 not yet"; sleep 5
+    done
+    return 1
+  }
+  wait_ref RuntimeReady || { echo "MaaSModelRef $ASSISTANT_MODEL_NAME: upstream not healthy after 3 min; nothing else changed" >&2; exit 1; }
+  for o in maassubscription/parasol-tier-assistant maasauthpolicy/parasol-tier-access; do rename_ref "$o" "$OLD_NAME" "$ASSISTANT_MODEL_NAME"; done
+  wait_ref Ready || { echo "MaaSModelRef $ASSISTANT_MODEL_NAME not Ready after 3 min; $OLD_NAME kept" >&2; exit 1; }
+  if [ "$OLD_NAME" != "$ASSISTANT_MODEL_NAME" ]; then
+    run oc delete maasmodelrefs.maas.opendatahub.io/"$OLD_NAME" externalmodels.maas.opendatahub.io/"$OLD_NAME" \
+      -n models-as-a-service --ignore-not-found --wait=false
+  fi
+
+  echo "== 2 unsecured assistant (parasol-assistant-free)"
+  if [ "$OLD_MODEL" = "$ASSISTANT_MODEL" ] && [ "$OLD_ENDPOINT" = "$ASSISTANT_ENDPOINT" ] \
+     && { [ -z "${ASSISTANT_KEY:-}" ] || [ "$(asec ASSISTANT_KEY)" = "$ASSISTANT_KEY" ]; }; then
+    echo "Secret assistant-model already on $ASSISTANT_MODEL: not restarted"
+  else
+    data=$(python3 -c 'import base64, json, sys
+b = lambda v: base64.b64encode(v.encode()).decode()
+d = {"ASSISTANT_MODEL": b(sys.argv[1]), "ASSISTANT_ENDPOINT": b(sys.argv[2])}
+if sys.argv[3]: d["ASSISTANT_KEY"] = b(sys.argv[3])
+print(json.dumps({"data": d}))' "$ASSISTANT_MODEL" "$ASSISTANT_ENDPOINT" "${ASSISTANT_KEY:-}")
+    if [ $DRY = 1 ]; then echo "  [dry run] oc patch secret assistant-model -n parasol-assistant-free ($(jq -r '.data | keys | join(", ")' <<<"$data"))"
+    else oc patch secret assistant-model -n parasol-assistant-free --type merge -p "$data" >/dev/null; fi
+    run oc rollout restart deploy/assistant-marcus -n parasol-assistant-free >/dev/null
+    run oc rollout status deploy/assistant-marcus -n parasol-assistant-free --timeout=300s
+    if [ $DRY = 0 ]; then
+      for i in $(seq 1 24); do   # 4 min: the sidecar adds the night job once OpenClaw is up
+        oc logs deploy/assistant-marcus -c night-job -n parasol-assistant-free 2>/dev/null | grep -q 'night job set' && break; sleep 10
+      done
+      oc logs deploy/assistant-marcus -c night-job -n parasol-assistant-free 2>/dev/null | grep -q 'night job set' \
+        && echo "assistant-marcus restarted on $ASSISTANT_MODEL, night job set" \
+        || echo "WARN: assistant-marcus restarted, night job not confirmed yet (oc logs deploy/assistant-marcus -c night-job)"
+    fi
+  fi
+
+  echo "== 3 secured assistants: ${OWNERS:-none}"
+  for o in $OWNERS; do
+    if [ $DRY = 1 ]; then echo "  [dry run] ASSISTANT_MODEL_NAME=$ASSISTANT_MODEL_NAME scripts/assistant-provision.sh $o"
+    elif command -v openshell >/dev/null; then ASSISTANT_MODEL_NAME="$ASSISTANT_MODEL_NAME" scripts/assistant-provision.sh "$o"
+    else echo "WARN: openshell CLI 0.1.7 not on PATH: run ASSISTANT_MODEL_NAME=$ASSISTANT_MODEL_NAME scripts/assistant-provision.sh $o"; fi
+  done
+
+  if [ $DRY = 0 ] && [ -f "$ENVF" ]; then
+    setvar ASSISTANT_MODEL "$ASSISTANT_MODEL"; setvar ASSISTANT_ENDPOINT "$ASSISTANT_ENDPOINT"
+    echo "$ENVF: ASSISTANT_MODEL and ASSISTANT_ENDPOINT updated (a later ./bootstrap.sh keeps the switch)"
+  fi
+  echo
+  echo "Done: assistant model $ASSISTANT_MODEL. Back: scripts/switch-agent-model.sh $OLD_MODEL --role assistant$([ "$(host "$OLD_ENDPOINT")" = "$ASSISTANT_HOST" ] || echo " --endpoint $OLD_ENDPOINT")"
+  exit 0
+fi
 
 OLD_MODEL=$(cmval parasol-free model); OLD_ENDPOINT=$(cmval parasol-free endpoint)
 [ -n "$OLD_MODEL" ] || { echo "parasol-free/agent-config not found: is the demo installed?" >&2; exit 1; }
@@ -61,25 +191,7 @@ if [ "$AGENT_MODEL" = "$OLD_MODEL" ] && [ "$AGENT_ENDPOINT" = "$OLD_ENDPOINT" ] 
 fi
 
 # Preflight: the endpoint lists the model (needs the key; skipped without it).
-if [ -n "${AGENT_KEY:-}" ]; then
-  if curl -skf -m 20 -H "Authorization: Bearer $AGENT_KEY" "${AGENT_ENDPOINT%/}/models" -o /tmp/parasol-models.$$; then
-    python3 - "$AGENT_MODEL" /tmp/parasol-models.$$ <<'PY' || { rm -f /tmp/parasol-models.$$; exit 1; }
-import json, sys
-ids = [m.get("id") for m in json.load(open(sys.argv[2])).get("data", [])]
-if sys.argv[1] not in ids:
-    sys.exit(f"the endpoint does not list {sys.argv[1]}; it lists: {', '.join(i for i in ids if i)}")
-print(f"preflight: the endpoint lists {sys.argv[1]}")
-PY
-    rm -f /tmp/parasol-models.$$
-  else
-    echo "WARN: could not list the endpoint's models (key or URL wrong?); continuing"
-  fi
-else
-  echo "WARN: AGENT_KEY not set: no preflight, and the key Secrets are left as they are (same key assumed)"
-fi
-
-run() { if [ $DRY = 1 ]; then echo "  [dry run] $*"; else "$@"; fi; }
-apply() { if [ $DRY = 1 ]; then oc apply --dry-run=server -f - | sed 's/^/  [dry run] /'; else oc apply -f -; fi; }
+preflight "$AGENT_ENDPOINT" "${AGENT_KEY:-}" "$AGENT_MODEL"
 
 # The Argo CD Applications, rendered as bootstrap.sh renders them; the values bootstrap had are read from the cluster.
 export CLUSTER_DOMAIN="$(oc get dns cluster -o jsonpath='{.spec.baseDomain}')"
@@ -128,7 +240,7 @@ if [ $FREE_ONLY = 0 ]; then
   echo "== 3 guard tier subscriptions (gitops/platform/maas-tiers)"
   if [ -n "${GUARD_ENDPOINT:-}" ]; then
     # Assistant objects only with ASSISTANT_ENDPOINT; without it they are filtered out of the render (older install.env)
-    export ASSISTANT_MODEL="${ASSISTANT_MODEL:-gpt-oss-120b}"; export ASSISTANT_MODEL_NAME="$(dns_name "assistant-$ASSISTANT_MODEL")" ASSISTANT_HOST="$(host "${ASSISTANT_ENDPOINT:-}")"
+    ASSISTANT_MODEL="${ASSISTANT_MODEL:-$(asec ASSISTANT_MODEL)}"; export ASSISTANT_MODEL="${ASSISTANT_MODEL:-qwen38-27b}"; export ASSISTANT_MODEL_NAME="$(dns_name "assistant-$ASSISTANT_MODEL")" ASSISTANT_HOST="$(host "${ASSISTANT_ENDPOINT:-}")"
     [ -n "${ASSISTANT_ENDPOINT:-}" ] || echo "ASSISTANT_ENDPOINT not set: the assistant model and tier are not applied"
     export GUARD_MODEL="${GUARD_MODEL:-granite-guardian-3-1-8b}"; export GUARD_MODEL_NAME="$(dns_name "$GUARD_MODEL")" GUARD_HOST="$(host "$GUARD_ENDPOINT")"
     kustomize build gitops/platform/maas-tiers | envsubst '$GUARD_HOST $GUARD_MODEL $GUARD_MODEL_NAME $AGENT_MODEL_NAME $ASSISTANT_HOST $ASSISTANT_MODEL $ASSISTANT_MODEL_NAME' \
@@ -145,13 +257,7 @@ for d in yaml.safe_load_all(sys.stdin):
 print(yaml.safe_dump_all(out, sort_keys=False))' "${ASSISTANT_ENDPOINT:-}" "$ASSISTANT_MODEL_NAME" | apply
   else   # no install.env: rename the agent model in the live tier objects' modelRefs
     for o in maassubscription/parasol-tier-prod maassubscription/parasol-tier-guard maasauthpolicy/parasol-tier-access; do
-      oc get "$o" -n models-as-a-service -o json | python3 -c '
-import json, sys
-o = json.load(sys.stdin); old, new = sys.argv[1], sys.argv[2]
-for m in o["spec"].get("modelRefs", []):
-    if m.get("name") == old: m["name"] = new
-for k in ("resourceVersion", "uid", "creationTimestamp", "generation", "managedFields"): o["metadata"].pop(k, None)
-o.pop("status", None); print(json.dumps(o))' "$OLD_NAME" "$AGENT_MODEL_NAME" | apply
+      rename_ref "$o" "$OLD_NAME" "$AGENT_MODEL_NAME"
     done
   fi
 
@@ -179,7 +285,6 @@ run oc rollout restart deploy/portal -n parasol-free >/dev/null
 [ $FREE_ONLY = 1 ] || run oc rollout restart deploy/portal -n parasol-secured >/dev/null
 echo "portals restarted; guardrails-proxy and NeMo roll out when Argo CD applies their changed spec"
 if [ $FREE_ONLY = 0 ] && [ $DRY = 0 ] && [ -f "$ENVF" ]; then
-  setvar() { if grep -q "^$1=" "$ENVF"; then sed -i.bak "s#^$1=.*#$1=\"$2\"#" "$ENVF" && rm -f "$ENVF.bak"; else printf '%s="%s"\n' "$1" "$2" >> "$ENVF"; fi; }
   setvar AGENT_MODEL "$AGENT_MODEL"; setvar AGENT_ENDPOINT "$AGENT_ENDPOINT"
   echo "$ENVF: AGENT_MODEL and AGENT_ENDPOINT updated (a later ./bootstrap.sh keeps the switch)"
 fi

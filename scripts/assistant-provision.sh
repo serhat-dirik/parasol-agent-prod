@@ -319,6 +319,12 @@ else
 fi
 for i in $(seq 1 60); do [ "$(state)" = Ready ] && break; echo "  sandbox $SBX: $(state) ($((i * 5))s)"; sleep 5; done
 [ "$(state)" = Ready ] || { echo "sandbox $SBX not Ready after 5 min"; exit 1; }
+# a model switch (scripts/switch-agent-model.sh --role assistant): policy-normal again, on the new model path; a
+# quarantined sandbox (policy-quarantine has no model rule of its own) is left as it is
+cur="$(osh policy get "$SBX" "${OS[@]}" --full -o json | jq -r '.policy.network_policies.maas.endpoints[0].rules[0].allow.path // empty')"
+if [ -n "$cur" ] && [ "$cur" != "/models-as-a-service/$MODEL/v1/chat/completions" ]; then
+  q osh policy set "$SBX" "${OS[@]}" --policy "$TMP/policy-normal.yaml" --wait; echo "sandbox $SBX: policy-normal on model $MODEL (was $cur)"
+fi
 # OCSF-JSON lines in the supervisor log: the source of the sandbox alerts (gitops/platform/openshell/denial-exporter)
 q osh settings set "$SBX" "${OS[@]}" --key ocsf_json_enabled --value true
 
