@@ -126,10 +126,23 @@ for a in $APPS; do run oc annotate application "$a" -n openshift-gitops argocd.a
 
 if [ $FREE_ONLY = 0 ]; then
   echo "== 3 guard tier subscriptions (gitops/platform/maas-tiers)"
-  if [ -n "${GUARD_ENDPOINT:-}" ] && [ -n "${ASSISTANT_ENDPOINT:-}" ]; then
-    export ASSISTANT_MODEL="${ASSISTANT_MODEL:-gpt-oss-120b}"; export ASSISTANT_MODEL_NAME="$(dns_name "assistant-$ASSISTANT_MODEL")" ASSISTANT_HOST="$(host "$ASSISTANT_ENDPOINT")"
+  if [ -n "${GUARD_ENDPOINT:-}" ]; then
+    # Assistant objects only with ASSISTANT_ENDPOINT; without it they are filtered out of the render (older install.env)
+    export ASSISTANT_MODEL="${ASSISTANT_MODEL:-gpt-oss-120b}"; export ASSISTANT_MODEL_NAME="$(dns_name "assistant-$ASSISTANT_MODEL")" ASSISTANT_HOST="$(host "${ASSISTANT_ENDPOINT:-}")"
+    [ -n "${ASSISTANT_ENDPOINT:-}" ] || echo "ASSISTANT_ENDPOINT not set: the assistant model and tier are not applied"
     export GUARD_MODEL="${GUARD_MODEL:-granite-guardian-3-1-8b}"; export GUARD_MODEL_NAME="$(dns_name "$GUARD_MODEL")" GUARD_HOST="$(host "$GUARD_ENDPOINT")"
-    kustomize build gitops/platform/maas-tiers | envsubst '$GUARD_HOST $GUARD_MODEL $GUARD_MODEL_NAME $AGENT_MODEL_NAME $ASSISTANT_HOST $ASSISTANT_MODEL $ASSISTANT_MODEL_NAME' | apply
+    kustomize build gitops/platform/maas-tiers | envsubst '$GUARD_HOST $GUARD_MODEL $GUARD_MODEL_NAME $AGENT_MODEL_NAME $ASSISTANT_HOST $ASSISTANT_MODEL $ASSISTANT_MODEL_NAME' \
+      | python3 -c '
+import sys, yaml
+no = not sys.argv[1]; name = sys.argv[2]; out = []
+for d in yaml.safe_load_all(sys.stdin):
+    if not d: continue
+    if no:
+        if d["metadata"]["name"] in (name, "parasol-tier-assistant"): continue
+        sp = d.get("spec", {})
+        if "modelRefs" in sp: sp["modelRefs"] = [r for r in sp["modelRefs"] if r["name"] != name]
+    out.append(d)
+print(yaml.safe_dump_all(out, sort_keys=False))' "${ASSISTANT_ENDPOINT:-}" "$ASSISTANT_MODEL_NAME" | apply
   else   # no install.env: rename the agent model in the live tier objects' modelRefs
     for o in maassubscription/parasol-tier-prod maassubscription/parasol-tier-guard maasauthpolicy/parasol-tier-access; do
       oc get "$o" -n models-as-a-service -o json | python3 -c '
