@@ -297,6 +297,8 @@ else
 fi
 for i in $(seq 1 60); do [ "$(state)" = Ready ] && break; echo "  sandbox $SBX: $(state) ($((i * 5))s)"; sleep 5; done
 [ "$(state)" = Ready ] || { echo "sandbox $SBX not Ready after 5 min"; exit 1; }
+# OCSF-JSON lines in the supervisor log: the source of the sandbox alerts (gitops/platform/openshell/denial-exporter)
+q osh settings set "$SBX" "${OS[@]}" --key ocsf_json_enabled --value true
 
 # The workspace PVC root (root:<fsGroup> 2775, kubelet fsGroup) needs the sticky bit: OpenClaw refuses a group-writable
 # ancestor without it, and its main process waits for it (entrypoint above). CronJob workspace-sticky-<owner> sets it

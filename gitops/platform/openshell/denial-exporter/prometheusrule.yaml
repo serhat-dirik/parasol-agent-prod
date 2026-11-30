@@ -1,0 +1,55 @@
+# Alerts on the exporter's counters. Evaluated by the user-workload Prometheus itself (leaf-prometheus), not Thanos
+# Ruler: faster, and enough because the series are local to namespace openshell. Every alert names the sandbox and
+# its owner (or the policy) and stays up 10 minutes so it can be shown after the event.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: openshell-sandbox-alerts
+  namespace: openshell
+  labels:
+    openshift.io/prometheus-rule-evaluation-scope: leaf-prometheus
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  groups:
+    - name: openshell-sandboxes
+      interval: 15s
+      rules:
+        - alert: OpenShellSandboxEgressDenied
+          expr: sum by (sandbox, owner) (increase(openshell_events_total{kind="egress"}[2m])) > 0
+          for: 0m
+          keep_firing_for: 10m
+          labels: {severity: warning}
+          annotations:
+            summary: "Assistant sandbox {{ $labels.sandbox }} (owner {{ $labels.owner }}) tried a host its policy denies"
+            description: "OpenShell denied egress from sandbox {{ $labels.sandbox }}. Which host and binary: openshell logs {{ $labels.sandbox }} --workspace parasol-assistants --source sandbox --since 10m | grep DENIED"
+        - alert: OpenShellSandboxModelKeyNonNode
+          expr: sum by (sandbox, owner) (increase(openshell_events_total{kind="provider_key_non_node"}[2m])) > 0
+          for: 0m
+          keep_firing_for: 10m
+          labels: {severity: warning}
+          annotations:
+            summary: "A process other than the assistant used the model route in sandbox {{ $labels.sandbox }} (owner {{ $labels.owner }})"
+            description: "An allowed connection on a _provider_* rule came from a binary other than /usr/local/bin/node: an exec child such as curl or python3 can spend the owner's model key. Check: openshell logs {{ $labels.sandbox }} --workspace parasol-assistants --source sandbox --since 10m | grep _provider_"
+        - alert: OpenShellSandboxMemoryFlagged
+          # The scan repeats a note every run (2 min) while it is in memory. "unless ... offset 5m" catches a series
+          # born with its first flagged line, which increase() misses.
+          expr: |
+            sum by (sandbox, owner) (increase(openshell_events_total{kind="memory_flagged"}[5m])) > 0
+            or
+            sum by (sandbox, owner) (openshell_events_total{kind="memory_flagged"}
+              unless openshell_events_total{kind="memory_flagged"} offset 5m) > 0
+          for: 0m
+          keep_firing_for: 10m
+          labels: {severity: warning}
+          annotations:
+            summary: "The memory of assistant {{ $labels.sandbox }} (owner {{ $labels.owner }}) holds an entry the guardrail flagged"
+            description: "The memory scan (CronJob assistant-memory-scan, NeMo config parasol-memory) flagged a long-term memory entry that reads as an instruction. Which file and line: oc logs -n openshell -l app=assistant-memory-scan -c scan --tail=-1 | grep MEMORY:FLAGGED. It fires every run until the entry is removed."
+        - alert: OpenShellAdmissionPolicyChanged
+          expr: sum by (policy) (increase(openshell_admission_policy_changes_total[5m])) > 0
+          for: 0m
+          keep_firing_for: 10m
+          labels: {severity: critical}
+          annotations:
+            summary: "OpenShell admission policy {{ $labels.policy }} was deleted or edited"
+            description: "The policy or one of its bindings was deleted, recreated or changed. Argo CD restores the Git version; who did it: the API server audit log (oc adm node-logs --role=master --path=kube-apiserver/audit.log | grep {{ $labels.policy }})."

@@ -27,6 +27,12 @@ sandboxRuntime:
     repository: opendatahub/odh-openshell-sandbox
     tag: v0.1.7-rhaiv.0
     digest: sha256:41fe73268786ed96a609b949feb22ea5457a7158c5858cba4925171ceb8169e8
+# Sandbox templates may set the pod label parasol.io/owner (scripts/assistant-provision.sh --label), so the detection
+# exporter (denial-exporter/) can name the owner from the pod. No NetworkPolicy or Service selects on this key in the
+# workspace namespaces.
+gatewayConfig:
+  openshell.drivers.kubernetes:
+    allowed_pod_labels: ["parasol.io/owner"]
 podSecurityContext: null
 securityContext:
   runAsUser: null

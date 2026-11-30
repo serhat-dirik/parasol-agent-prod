@@ -12,3 +12,4 @@ resources:
   - vap-openshell-namespace.yaml
   - clusterspiffeid-sandbox.yaml
   - rbac-assistants.yaml
+  - denial-exporter

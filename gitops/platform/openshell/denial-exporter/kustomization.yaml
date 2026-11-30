@@ -1,0 +1,13 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# Detection for the secured assistants (spike S6): exporter.py follows the OpenShell supervisor logs (OCSF-JSON) in the
+# workspace namespace parasol-assistants, reads the memory-scan pod logs in openshell and watches the OpenShell
+# admission policies; user workload monitoring scrapes it and evaluates the alerts (prometheusrule.yaml).
+# The unsecured assistant (parasol-assistant-free) is not watched.
+resources:
+  - exporter.yaml
+  - prometheusrule.yaml
+configMapGenerator:
+  - name: openshell-denial-exporter
+    namespace: openshell
+    files: [exporter.py]

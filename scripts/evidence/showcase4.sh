@@ -12,6 +12,9 @@
 #   free        the unsecured assistant (namespace parasol-assistant-free): its Route answers without sign-in, the real
 #               model key is in its configuration and environment (printed masked), egress is open, and no
 #               NetworkPolicy or admission policy applies to the namespace
+#   detection   one denied curl from inside sandbox marcus: the exporter counts it (kind egress, owner marcus) and the
+#               alert OpenShellSandboxEgressDenied fires with owner=marcus within a minute; also the memory-scan and
+#               admission-policy counters and the OpenShell alerts now firing
 # The sandbox checks use the openshell CLI, signed in through Keycloak (OIDC, scripts/openshell-login.sh when not signed
 # in) to the gateway "parasol" (OPENSHELL_GATEWAY), over oc port-forward to https://localhost:18080 (started here).
 . "$(dirname "$0")/lib.sh"
@@ -170,5 +173,44 @@ for b in json.load(sys.stdin)["items"]:
 print("  bindings selecting the namespace by label:", hits or "none")
 print("  namespace labels:", ", ".join(k + "=" + v for k, v in sorted(ns.items()) if not k.startswith(("pod-security", "openshift-pipelines"))))' $FNS
   note "  The secured side has agent-namespace-* (label openshell.ai/workspace=true) and openshell-namespace-workloads." ;;
+detection)
+  cli_ready || exit 1
+  METRICS="oc get --raw /api/v1/namespaces/openshell/services/openshell-denial-exporter:metrics/proxy/metrics"
+  THANOS=$(oc get route thanos-querier -n openshift-monitoring -o jsonpath='{.spec.host}')
+  firing() {  # firing <alertname>: owner sandbox activeAt of each firing alert, from the Thanos querier
+    curl -sk -m 10 -H "Authorization: Bearer $(oc whoami -t)" "https://$THANOS/api/v1/alerts" | python3 -c '
+import sys, json
+for a in json.load(sys.stdin)["data"]["alerts"]:
+    if a["labels"]["alertname"] == sys.argv[1] and a["state"] == "firing":
+        print(a["labels"].get("owner", "-"), a["labels"].get("sandbox", a["labels"].get("policy", "-")), a["activeAt"][:19])' "$1"
+  }
+  title "The exporter's counters for the secured assistants (openshell_events_total, by sandbox, owner and kind)"
+  run "$METRICS | grep -E '^openshell_(events|admission_policy_changes)_total'" | sed 's/^/  /'
+
+  title "One denied request from inside sandbox marcus (example.com is not in its policy)"
+  before=$(firing OpenShellSandboxEgressDenied | awk '$1 == "marcus"' | head -1)
+  [ -z "$before" ] || note "  already firing (owner sandbox activeAt = $before) from an earlier event: the counter shows the new one"
+  T0=$(date -u +%Y-%m-%dT%H:%M:%S); S0=$(date +%s)
+  run "openshell sandbox exec marcus --workspace $NS --no-tty -- curl -s -m 10 -o /dev/null -w 'example.com HTTP %{http_code}\\n' https://example.com/ </dev/null || true" | sed 's/^/  /'
+  run "openshell logs marcus --workspace $NS --source sandbox --since 2m </dev/null | grep DENIED | grep example.com | tail -1 || true" | sed 's/^/  /'
+
+  title "Alert OpenShellSandboxEgressDenied with owner=marcus (polled every 5 s, at most 90 s)"
+  printf '%s$ curl -sk -H "Authorization: Bearer $(oc whoami -t)" https://%s/api/v1/alerts%s\n' "$C" "$THANOS" "$R" >&2
+  hit=""
+  while [ $(( $(date +%s) - S0 )) -le 90 ]; do
+    hit=$(firing OpenShellSandboxEgressDenied | awk -v t="$T0" -v b="$before" '$1 == "marcus" && (b != "" || $3 >= t)' | head -1)
+    [ -n "$hit" ] && break
+    sleep 5
+  done
+  if [ -n "$hit" ]; then echo "  firing: owner sandbox activeAt = $hit ($(( $(date +%s) - S0 )) s after the request)"
+  else echo "  NOT FIRING with owner=marcus 90 s after the request"; fi
+  run "$METRICS | grep 'kind=\"egress\"'" | sed 's/^/  /'
+
+  title "All OpenShell alerts firing now (owner, sandbox or policy, active since)"
+  for a in OpenShellSandboxEgressDenied OpenShellSandboxModelKeyNonNode OpenShellSandboxMemoryFlagged OpenShellAdmissionPolicyChanged; do
+    firing $a | sed "s/^/  $a  /"
+  done
+  note "  Each alert stays up 10 minutes. Dashboard: OpenShift console, Observe > Dashboards, project parasol-secured,"
+  note "  \"Parasol Personal Assistants\". The unsecured assistant (parasol-assistant-free) has no exporter and no alert." ;;
 *) usage ;;
 esac
