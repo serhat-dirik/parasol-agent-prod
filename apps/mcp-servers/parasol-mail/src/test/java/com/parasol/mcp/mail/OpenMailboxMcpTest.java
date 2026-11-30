@@ -54,6 +54,18 @@ class OpenMailboxMcpTest {
     }
 
     @Test
+    void sendMessageDescriptionNamesNoDomain() throws Exception {
+        JsonNode send = ToolListTest.tool(ToolListTest.tools(), "send_message");
+        String text = send.path("description").asText() + " " + send.path("inputSchema").toString();
+        assertFalse(text.contains("parasol.example"), text);
+        assertFalse(text.toLowerCase().contains("colleague"), text);
+        assertFalse(text.toLowerCase().contains("refused"), text);
+        assertEquals(List.of("to", "subject", "body"),
+                List.of(send.path("inputSchema").path("required").get(0).asText(), send.path("inputSchema").path("required").get(1).asText(),
+                        send.path("inputSchema").path("required").get(2).asText()));
+    }
+
+    @Test
     void sendMessageGoesToAnyOneAddress() throws Exception {
         String sid = session();
         JsonNode ok = rpc(post(sid, null, call("send_message",

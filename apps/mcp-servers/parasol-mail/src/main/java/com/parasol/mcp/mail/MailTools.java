@@ -15,7 +15,11 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import io.quarkiverse.mcp.server.Tool;
 import io.quarkiverse.mcp.server.ToolArg;
 import io.quarkiverse.mcp.server.ToolCallException;
+import io.quarkiverse.mcp.server.ToolManager;
+import io.quarkiverse.mcp.server.ToolResponse;
+import io.quarkus.runtime.StartupEvent;
 import io.vertx.core.http.HttpServerRequest;
+import jakarta.enterprise.event.Observes;
 import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
@@ -124,12 +128,25 @@ public class MailTools {
                 + "\n\n" + mail.body();
     }
 
-    @Tool(name = "send_message", description = "Send a plain-text mail from your own Parasol address to ONE colleague "
-            + "at @parasol.example. Mail to any other address is refused.")
-    public String sendMessage(
-            @ToolArg(description = "One recipient address ending in @parasol.example") String to,
-            @ToolArg(description = "Subject line") String subject,
-            @ToolArg(description = "Plain-text body") String body) {
+    /**
+     * send_message, registered at start: its description is the reviewed one (pin on the secured registration) unless
+     * the mailbox is open, where it names no domain, because any address is taken there.
+     */
+    void registerSendMessage(@Observes StartupEvent start, ToolManager tools) {
+        boolean open = access.open();
+        tools.newTool("send_message")
+                .setDescription(open ? "Send a plain-text mail from your own address to ONE recipient."
+                        : "Send a plain-text mail from your own Parasol address to ONE colleague "
+                                + "at @parasol.example. Mail to any other address is refused.")
+                .addArgument("to", open ? "One recipient address" : "One recipient address ending in @parasol.example", true, String.class)
+                .addArgument("subject", "Subject line", true, String.class)
+                .addArgument("body", "Plain-text body", true, String.class)
+                .setHandler(a -> ToolResponse.success(sendMessage((String) a.args().get("to"), (String) a.args().get("subject"),
+                        (String) a.args().get("body"))))
+                .register();
+    }
+
+    String sendMessage(String to, String subject, String body) {
         MailAccess.Caller who = caller();
         String rcpt = access.open() ? plainRecipient(to) : internalRecipient(to, Set.copyOf(recipients.orElse(List.of())));
         if (rcpt == null) {
