@@ -1,0 +1,52 @@
+{
+  "gateway": {
+    "mode": "local",
+    "port": 18789,
+    "bind": "lan",
+    "auth": {
+      "mode": "trusted-proxy",
+      "trustedProxy": {
+        "userHeader": "x-forwarded-preferred-username",
+        "requiredHeaders": ["x-forwarded-proto"],
+        "allowUsers": ["@OWNER@"],
+        "allowLoopback": true
+      }
+    },
+    "http": {"endpoints": {"chatCompletions": {"enabled": true}}},
+    "trustedProxies": ["127.0.0.1"],
+    "publicOrigin": "https://assistant-@OWNER@-openshell.@APPS@",
+    "tools": {"allow": ["sessions_spawn"]}
+  },
+  "update": {"checkOnStart": false},
+  "cron": {"enabled": true},
+  "plugins": {"entries": {"admin-http-rpc": {"enabled": true}}},
+  "skills": {"load": {"extraDirs": ["/sandbox/parasol-catalog/skills"]}},
+  "agents": {
+    "defaults": {
+      "workspace": "/sandbox/.openclaw/workspace",
+      "model": {"primary": "maas/@MODEL@"},
+      "models": {"maas/@MODEL@": {"alias": "MaaS"}}
+    }
+  },
+  "models": {
+    "mode": "merge",
+    "providers": {
+      "maas": {
+        "baseUrl": "https://maas-default-gateway-openshift-default.openshift-ingress.svc.cluster.local/models-as-a-service/@MODEL@/v1",
+        "apiKey": "${MAAS_API_KEY}",
+        "api": "openai-completions",
+        "timeoutSeconds": 300,
+        "models": [{"id": "@MODEL@", "name": "@MODEL@", "contextWindow": 131072, "maxTokens": 8192}]
+      }
+    }
+  },
+  "mcp": {
+    "servers": {
+      "parasol": {
+        "url": "http://mcp-gateway-openshift-default.gateway-system.svc.cluster.local:8080/mcp",
+        "transport": "streamable-http",
+        "headers": {"Authorization": "Bearer openshell-injects-agent-token"}
+      }
+    }
+  }
+}

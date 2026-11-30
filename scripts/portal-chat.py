@@ -26,8 +26,11 @@ def login(host, user):
         sys.exit(f"no Keycloak login form behind https://{host}/ (already a session, or the portal is not OIDC)")
     # Demo personas log in with their user name (scripts/token.sh); the field names are Keycloak's login form.
     form = urllib.parse.urlencode({"username": user, "password": user, "credentialId": ""}).encode()
-    after = op.open(html.unescape(m.group(1)), data=form, timeout=30)
-    if "kc-form-login" in after.read().decode(errors="replace"):
+    try:
+        after = op.open(html.unescape(m.group(1)), data=form, timeout=30).read()
+    except urllib.error.HTTPError as e:   # a sign-in proxy that refuses this user answers its callback with 403
+        after = e.read()
+    if "kc-form-login" in after.decode(errors="replace"):
         sys.exit(f"login as {user} refused by Keycloak")
     return op, jar
 

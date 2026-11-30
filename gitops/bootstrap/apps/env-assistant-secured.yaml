@@ -1,0 +1,29 @@
+# Showcase 4: the sign-in in front of Marcus's assistant (oauth2-proxy, Route assistant-marcus) in namespace openshell,
+# where only Argo CD may create workloads. The sandbox, its providers, configuration and the Keycloak clients come from
+# scripts/assistant-provision.sh marcus.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: env-assistant-secured
+  namespace: openshift-gitops
+  annotations:
+    argocd.argoproj.io/sync-wave: "6"
+spec:
+  project: parasol
+  destination: {server: https://kubernetes.default.svc, namespace: openshell}
+  source:
+    repoURL: ${REPO_URL}
+    targetRevision: ${REPO_REVISION}
+    path: gitops/envs/assistant-secured
+    kustomize:
+      patches:
+        - target: {kind: ConfigMap, name: assistant-signin-marcus}
+          patch: |-
+            - op: replace
+              path: /data/OAUTH2_PROXY_OIDC_ISSUER_URL
+              value: https://sso.apps.${CLUSTER_DOMAIN}/realms/parasol
+            - op: replace
+              path: /data/OAUTH2_PROXY_REDIRECT_URL
+              value: https://assistant-marcus-openshell.apps.${CLUSTER_DOMAIN}/oauth2/callback
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}

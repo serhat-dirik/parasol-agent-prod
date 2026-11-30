@@ -1,0 +1,33 @@
+# OpenShell provider profile (workspace parasol-assistants): the assistant's own Keycloak identity for its MCP calls.
+# The sandbox supervisor proves the sandbox's SPIFFE ID (jwt-spiffe client assertion, client credentials) to realm
+# parasol, which answers with a token of client agent-<sandbox name> (scripts/assistant-provision.sh), and injects it
+# as Authorization into the agent's requests to the MCP gateway. Nothing is stored: one provider serves every
+# assistant, the SPIFFE ID picks the client. @APPS@ (the apps domain) is set by the provisioning script.
+id: parasol-agent-identity
+display_name: Parasol agent identity
+description: Keycloak token of the assistant's own agent client, obtained with the sandbox SPIFFE identity
+category: other
+credentials:
+  - name: agent_access
+    required: true
+    auth_style: bearer
+    header_name: Authorization
+    token_grant:
+      grant_type: client_credentials
+      token_endpoint: https://sso.@APPS@/realms/parasol/protocol/openid-connect/token
+      client_assertion_type: urn:ietf:params:oauth:client-assertion-type:jwt-spiffe
+endpoints:
+  - host: mcp-gateway-openshift-default.gateway-system.svc.cluster.local
+    port: 8080
+    path: /mcp
+    protocol: mcp
+    enforcement: enforce
+    mcp:
+      versions: ["2025-03-26", "2025-06-18", "2025-11-25"]
+    rules:
+      - allow: {method: initialize}
+      - allow: {method: notifications/initialized}
+      - allow: {method: ping}
+      - allow: {method: tools/list}
+      - allow: {method: tools/call}
+binaries: [/usr/local/bin/node]

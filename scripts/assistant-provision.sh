@@ -13,11 +13,23 @@
 #  - its service-account user carries type=agent and owner=<owner> (admin-only attributes) and is in group agents
 #  - the owner gets account roles view-profile and manage-account (Account Console; names and email stay admin-only),
 #    and, when the client is first created, agent_tools ticks = every ceiling tool the owner holds
-# Needs scripts/agent-clients.sh (identity provider, ceiling, user profile), scripts/portal-users.sh (realm admin) and the
-# Keycloak image with the mapper (scripts/keycloak-agent-image.sh). Nothing secret is created or printed.
+#  - public client assistant-ui-<owner> (PKCE S256, no secret) for the sign-in in front of the assistant
+#    (gitops/envs/assistant-secured, Route assistant-<owner> in namespace openshell)
+# OpenShell (workspace parasol-assistants, files in gitops/envs/assistant-secured):
+#  - provider agent-identity (profile parasol-agent-identity): the supervisor's token grant with the sandbox SPIFFE ID,
+#    injected into MCP calls; provider maas-<owner> (profile parasol-maas-assistant): a MaaS key on subscription
+#    parasol-tier-assistant, minted here and held only by the OpenShell gateway (the sandbox sees a placeholder)
+#  - sandbox <owner> from the allowed OpenClaw digest with policy-normal (model path = ASSISTANT_MODEL_NAME), the
+#    workspace sticky-bit fixer Job when the bit is missing, the OpenClaw configuration, persona and skill catalog
+#    (uploaded when their content changed), the exposure "ui" (strip) and the night job (OpenClaw automation
+#    night-mail-check)
+# Needs scripts/agent-clients.sh (identity provider, ceiling, user profile), scripts/portal-users.sh (realm admin), the
+# Keycloak image with the mapper (scripts/keycloak-agent-image.sh) and the openshell CLI 0.1.7 signed in to the gateway
+# (OPENSHELL_GATEWAY, default parasol; see scripts/evidence/showcase4.sh). Nothing secret is created or printed.
 set -euo pipefail
 OWNER="${1:?usage: $0 <owner username>}"
 case "$OWNER" in *[!a-z0-9.-]*) echo "owner must be a lowercase username (a-z 0-9 . -)"; exit 2;; esac
+case "$OWNER" in *[!a-z0-9-]*|*--*|-*|*-) echo "owner $OWNER cannot name a sandbox (a-z 0-9 single -)"; exit 2;; esac
 CLIENT="agent-$OWNER"
 SPIFFE_ID="spiffe://parasol-demo/ns/parasol-assistants/sandbox/$OWNER"
 
@@ -31,13 +43,13 @@ HDR="$(mktemp)"; chmod 600 "$HDR"; trap 'rm -f "$HDR"' EXIT
 admin_token() {
   local t
   t="$(printf 'grant_type=password&client_id=admin-cli&username=admin&password=admin' \
-    | curl -sk "$KC/realms/parasol/protocol/openid-connect/token" --data-binary @- | jq -r .access_token)"
+    | curl -sk -m 60 "$KC/realms/parasol/protocol/openid-connect/token" --data-binary @- | jq -r .access_token)"
   [ -n "$t" ] && [ "$t" != null ] || { echo "failed to get a realm parasol admin token (user admin, scripts/portal-users.sh)"; exit 1; }
   printf 'Authorization: Bearer %s\nContent-Type: application/json\n' "$t" > "$HDR"
   TOKEN_AT=$(date +%s)
 }
 admin_token
-kc() { [ $(( $(date +%s) - TOKEN_AT )) -lt 240 ] || admin_token; curl -sk -H @"$HDR" "$@"; }
+kc() { [ $(( $(date +%s) - TOKEN_AT )) -lt 240 ] || admin_token; curl -sk -m 60 -H @"$HDR" "$@"; }
 cuuid() { kc -G "$API/clients" --data-urlencode "clientId=$1" | jq -r '.[0].id // empty'; }
 
 # ===== Keycloak =====
@@ -126,3 +138,206 @@ else
   echo "$OWNER agent_tools kept: $(kc "$API/users/$OID" | jq -r '.attributes.agent_tools // [] | join(" ")')"
 fi
 echo "keycloak: $CLIENT ready (SPIFFE ID $SPIFFE_ID)"
+
+# ===== Sign-in client =====
+# Public client (no secret), authorization code with PKCE S256 only, one exact redirect URI: the owner's Route.
+UI_CLIENT="assistant-ui-$OWNER"
+UI_HOST="assistant-$OWNER-openshell.$DOMAIN"
+JSON="$(jq -nc --arg cid "$UI_CLIENT" --arg o "$OWNER" --arg r "https://$UI_HOST/oauth2/callback" '{
+  clientId:$cid, name:("Sign-in to the personal assistant of " + $o), enabled:true, protocol:"openid-connect",
+  publicClient:true, standardFlowEnabled:true, implicitFlowEnabled:false, directAccessGrantsEnabled:false,
+  serviceAccountsEnabled:false, frontchannelLogout:false, redirectUris:[$r], webOrigins:[],
+  attributes:{"pkce.code.challenge.method":"S256", "oauth2.device.authorization.grant.enabled":"false"}}')"
+UID_="$(cuuid "$UI_CLIENT")"
+if [ -z "$UID_" ]; then
+  kc -X POST "$API/clients" -d "$JSON" -o /dev/null -w "client $UI_CLIENT create http=%{http_code}\n"
+else
+  kc -X PUT "$API/clients/$UID_" -d "$JSON" -o /dev/null -w "client $UI_CLIENT update http=%{http_code}\n"
+fi
+[ -n "$(cuuid "$UI_CLIENT")" ] || { echo "client $UI_CLIENT not created"; exit 1; }
+
+# ===== OpenShell =====
+REPO="$(cd "$(dirname "$0")/.." && pwd)"
+ENVDIR="$REPO/gitops/envs/assistant-secured"
+WS=parasol-assistants
+SBX="$OWNER"
+MODEL="${ASSISTANT_MODEL_NAME:-assistant-gpt-oss-120b}"
+IMAGE=ghcr.io/openclaw/openclaw@sha256:00929d7ac24933c827524f6c8ef69b30cc2196afee91266a3c4ad95f16cb7300
+FIXER_IMAGE=registry.access.redhat.com/ubi9/ubi-minimal@sha256:08d4c70f1baf6537a0728656cf7942d561e74a35916509d205b6519861266352
+PY_IMAGE=registry.access.redhat.com/ubi9/python-312@sha256:5a0471c98fc10017d011c16b7615cd1d7f157d796f89eb4900ca0dc6c87384cf
+export OPENSHELL_GATEWAY="${OPENSHELL_GATEWAY:-parasol}"
+OS=(--workspace "$WS")
+osh() { openshell "$@" </dev/null; }
+sx() { osh sandbox exec "$SBX" "${OS[@]}" --no-tty -- "$@"; }   # run a command in the sandbox
+
+command -v openshell >/dev/null || { echo "openshell CLI 0.1.7 not on PATH"; exit 1; }
+oc get maasmodelref "$MODEL" -n models-as-a-service >/dev/null 2>&1 || { echo "MaaS model $MODEL missing (ASSISTANT_MODEL_NAME, bootstrap.sh)"; exit 1; }
+PF="" TMP="$(mktemp -d)"
+trap 'rm -rf "$HDR" "$TMP"; [ -z "$PF" ] || kill "$PF" 2>/dev/null || true' EXIT
+if ! curl -sk -m 3 -o /dev/null https://localhost:18080/; then
+  oc port-forward -n openshell pod/openshell-0 18080:8080 >/dev/null 2>&1 & PF=$!
+  for _ in $(seq 1 15); do curl -sk -m 2 -o /dev/null https://localhost:18080/ && break; sleep 1; done
+fi
+osh workspace list >/dev/null 2>&1 || { echo "openshell CLI not signed in to gateway $OPENSHELL_GATEWAY: see scripts/evidence/showcase4.sh"; exit 1; }
+
+# workspace (gateway state, not a Kubernetes object)
+if osh workspace list | awk '{print $1}' | grep -qx "$WS"; then echo "workspace $WS exists"
+else osh workspace create --name "$WS" | tail -1; fi
+
+# provider profiles, rendered for this cluster and model; the description carries the hash of what was imported, an
+# update (it needs the current resource_version) only when it changed
+render() { sed -e "s|@APPS@|$DOMAIN|g" -e "s|@MODEL@|$MODEL|g" -e "s|@OWNER@|$OWNER|g" "$1"; }
+for p in agent-identity maas-assistant; do
+  render "$ENVDIR/openshell/profile-$p.yaml" > "$TMP/p.yaml"
+  rev="$(shasum -a 256 < "$TMP/p.yaml" | cut -c1-16)"
+  sed "s|^description: .*|& [rev $rev]|" "$TMP/p.yaml" > "$TMP/profile-$p.yaml"
+  cur="$(osh profile export "parasol-$p" "${OS[@]}" 2>/dev/null || true)"
+  if [ -z "$cur" ]; then
+    osh profile import "${OS[@]}" --file "$TMP/profile-$p.yaml" | tail -1
+  elif grep -q "\[rev $rev\]" <<<"$cur"; then
+    echo "profile parasol-$p $rev exists"
+  else
+    sed -i.bak "1a\\
+resource_version: $(awk '/^resource_version:/ {print $2}' <<<"$cur")
+" "$TMP/profile-$p.yaml"
+    osh profile update "${OS[@]}" --file "$TMP/profile-$p.yaml" "parasol-$p" | tail -1
+  fi
+done
+
+# providers: one agent-identity for every assistant (the SPIFFE ID picks the Keycloak client); one MaaS key per owner,
+# minted only when its provider is missing (a re-run keeps the key)
+PROVIDERS="$(osh provider list "${OS[@]}" | awk 'NR > 1 {print $1}')"
+if grep -qx agent-identity <<<"$PROVIDERS"; then echo "provider agent-identity exists"
+else osh provider create "${OS[@]}" --name agent-identity --type parasol-agent-identity --runtime-credentials | tail -1; fi
+if grep -qx "maas-$OWNER" <<<"$PROVIDERS"; then
+  echo "provider maas-$OWNER exists (key kept)"
+else
+  # Minted from inside the cluster (the MaaS gateway is ClusterIP) as ServiceAccount parasol-maas-tiers/maas-tier-client,
+  # whose group subscription parasol-tier-assistant admits. Never printed, never in a Secret.
+  NS_T=parasol-maas-tiers GW=https://maas-default-gateway-openshift-default.openshift-ingress.svc.cluster.local
+  oc -n "$NS_T" get configmap maas-tier-ca >/dev/null 2>&1 || oc -n "$NS_T" create configmap maas-tier-ca >/dev/null
+  oc -n "$NS_T" annotate configmap maas-tier-ca service.beta.openshift.io/inject-cabundle=true --overwrite >/dev/null
+  pod="assistant-key-$OWNER-$RANDOM"
+  oc -n "$NS_T" run "$pod" --image="$PY_IMAGE" --restart=Never --quiet --overrides='{"spec":{"volumes":[{"name":"ca","configMap":{"name":"maas-tier-ca"}}],"containers":[{"name":"'"$pod"'","image":"'"$PY_IMAGE"'","command":["sleep","300"],"volumeMounts":[{"name":"ca","mountPath":"/etc/service-ca"}]}]}}' >/dev/null
+  oc -n "$NS_T" wait --for=condition=Ready "pod/$pod" --timeout=120s >/dev/null
+  MAAS_API_KEY="$(oc create token maas-tier-client -n "$NS_T" --duration=10m | oc -n "$NS_T" exec -i "$pod" -- env GW="$GW" OWNER="$OWNER" python3 -c '
+import json, os, ssl, sys, urllib.request as u
+ctx = ssl.create_default_context(cafile="/etc/service-ca/service-ca.crt")
+body = {"name": "parasol-assistant-" + os.environ["OWNER"], "description": "personal assistant of " + os.environ["OWNER"],
+        "expiresIn": "30d", "subscription": "parasol-tier-assistant"}
+req = u.Request(os.environ["GW"] + "/maas-api/v1/api-keys", json.dumps(body).encode(),
+                {"Authorization": "Bearer " + sys.stdin.read().strip(), "content-type": "application/json"})
+print(json.load(u.urlopen(req, context=ctx, timeout=30))["key"])')" || true
+  oc -n "$NS_T" delete pod "$pod" --wait=false >/dev/null 2>&1 || true
+  [[ "$MAAS_API_KEY" == sk-* ]] || { echo "MaaS did not return a key on parasol-tier-assistant"; exit 1; }
+  export MAAS_API_KEY
+  osh provider create "${OS[@]}" --name "maas-$OWNER" --type parasol-maas-assistant --credential MAAS_API_KEY | tail -1
+  unset MAAS_API_KEY
+fi
+
+# sandbox: OpenClaw by digest; its main process waits for the uploaded config and the sticky bit
+sed "s|/models-as-a-service/assistant-gpt-oss-120b/|/models-as-a-service/$MODEL/|" \
+  "$REPO/gitops/platform/openshell/policy-normal.yaml" > "$TMP/policy-normal.yaml"
+state() { osh sandbox list "${OS[@]}" 2>/dev/null | awk -v n="$SBX" '$1 == n {print $NF}'; }
+if [ -n "$(state)" ]; then
+  echo "sandbox $SBX exists ($(state))"
+else
+  osh sandbox create "${OS[@]}" --name "$SBX" --from "$IMAGE" --policy "$TMP/policy-normal.yaml" \
+    --provider agent-identity --provider "maas-$OWNER" --no-auto-providers --cpu 1 --memory 4Gi \
+    --env TMPDIR=/tmp --label "parasol.io/owner=$OWNER" --restart-policy on-failure --no-tty --detach --no-credential-warnings -- \
+    sh -c 'until [ -k /sandbox ] && [ -f /sandbox/.openclaw/openclaw.json ]; do sleep 2; done; exec node /app/docker-entrypoint.mjs node /app/openclaw.mjs gateway' \
+    | grep -m1 -i created || true
+fi
+for i in $(seq 1 36); do [ "$(state)" = Ready ] && break; echo "  sandbox $SBX: $(state) ($((i * 5))s)"; sleep 5; done
+[ "$(state)" = Ready ] || { echo "sandbox $SBX not Ready after 3 min"; exit 1; }
+
+# The workspace PVC root needs the sticky bit (OpenClaw refuses a group-writable state dir without it). Only this Job
+# shape is admitted in a workspace namespace (vap-agent-pods.yaml, isFixerPod); anyuid only while it runs.
+if sx test -k /sandbox; then
+  echo "sandbox $SBX: workspace sticky bit set"
+else
+  NODE="$(oc get pod "$SBX" -n "$WS" -o jsonpath='{.spec.nodeName}')"
+  oc get sa ws-fixer -n "$WS" >/dev/null 2>&1 || oc create sa ws-fixer -n "$WS" >/dev/null
+  oc adm policy add-scc-to-user anyuid -z ws-fixer -n "$WS" >/dev/null
+  oc delete job "workspace-sticky-$SBX" -n "$WS" --ignore-not-found >/dev/null
+  oc apply -f - >/dev/null <<YAML
+apiVersion: batch/v1
+kind: Job
+metadata: {name: workspace-sticky-$SBX, namespace: $WS}
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 600
+  template:
+    spec:
+      serviceAccountName: ws-fixer
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      nodeName: $NODE
+      containers:
+        - name: chmod
+          image: $FIXER_IMAGE
+          command: ["sh", "-c", "chmod +t /ws && stat -c '%a %u %g' /ws"]
+          securityContext: {runAsUser: 0, allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+          volumeMounts: [{name: ws, mountPath: /ws}]
+      volumes: [{name: ws, persistentVolumeClaim: {claimName: workspace-$SBX}}]
+YAML
+  rc=0; oc wait --for=condition=complete "job/workspace-sticky-$SBX" -n "$WS" --timeout=180s >/dev/null || rc=1
+  oc adm policy remove-scc-from-user anyuid -z ws-fixer -n "$WS" >/dev/null
+  [ $rc = 0 ] || { oc describe job "workspace-sticky-$SBX" -n "$WS" | tail -15; echo "sticky-bit Job failed"; exit 1; }
+  echo "sandbox $SBX: workspace sticky bit set by Job workspace-sticky-$SBX ($(oc logs "job/workspace-sticky-$SBX" -n "$WS"))"
+fi
+
+# OpenClaw configuration and persona, uploaded when their content changed (OpenClaw rewrites openclaw.json itself, so
+# the marker holds the hash of what was uploaded)
+render "$ENVDIR/openclaw.json" > "$TMP/openclaw.json"
+cfg_rev="$(cat "$TMP/openclaw.json" "$ENVDIR"/persona/* | shasum -a 256 | cut -c1-16)"
+if [ "$(sx cat /sandbox/.openclaw/.parasol-config-rev 2>/dev/null | tr -d '\r')" = "$cfg_rev" ]; then
+  echo "sandbox $SBX: configuration $cfg_rev already uploaded"
+else
+  sx mkdir -p -m 700 /sandbox/.openclaw/workspace >/dev/null
+  osh sandbox upload "$SBX" "${OS[@]}" "$TMP/openclaw.json" /sandbox/.openclaw/openclaw.json >/dev/null 2>&1
+  # one file at a time from outside the Git tree (a file inside it uploads as a directory of that name)
+  for f in "$ENVDIR"/persona/*; do
+    n="$(basename "$f")"; cp "$f" "$TMP/$n"; sx rm -rf "/sandbox/.openclaw/workspace/$n" >/dev/null
+    osh sandbox upload "$SBX" "${OS[@]}" "$TMP/$n" "/sandbox/.openclaw/workspace/$n" >/dev/null 2>&1
+  done
+  sx sh -c "chmod 600 /sandbox/.openclaw/openclaw.json && echo $cfg_rev > /sandbox/.openclaw/.parasol-config-rev" >/dev/null
+  echo "sandbox $SBX: configuration $cfg_rev uploaded (openclaw.json, persona $(cd "$ENVDIR/persona" && echo *))"
+fi
+
+# Parasol skill catalog: pushed through the gateway, never pulled by the sandbox; replaced as a whole
+cat_rev="$(cd "$ENVDIR/skill-catalog" && find . -type f | LC_ALL=C sort | xargs shasum -a 256 | shasum -a 256 | cut -c1-16)"
+if [ "$(sx cat /sandbox/parasol-catalog/skills/.catalog-rev 2>/dev/null | tr -d '\r')" = "$cat_rev" ]; then
+  echo "sandbox $SBX: skill catalog $cat_rev already published"
+else
+  mkdir -p "$TMP/skills"; cp -R "$ENVDIR/skill-catalog/." "$TMP/skills/"; echo "$cat_rev" > "$TMP/skills/.catalog-rev"
+  sx sh -c 'rm -rf /sandbox/parasol-catalog/skills && mkdir -p /sandbox/parasol-catalog' >/dev/null
+  osh sandbox upload "$SBX" "${OS[@]}" "$TMP/skills" /sandbox/parasol-catalog/ --no-git-ignore >/dev/null 2>&1
+  echo "sandbox $SBX: skill catalog $cat_rev published ($(cd "$ENVDIR/skill-catalog" && echo */ | tr -d /))"
+fi
+
+# OpenClaw up (first start takes about 2 minutes)
+for i in $(seq 1 28); do
+  sx curl -s -m 5 http://127.0.0.1:18789/healthz 2>/dev/null | grep -q '"ok":true' && break
+  echo "  OpenClaw in $SBX not answering yet ($((i * 15))s)"; sleep 15
+done
+sx curl -s -m 5 http://127.0.0.1:18789/healthz 2>/dev/null | grep -q '"ok":true' || { echo "OpenClaw in $SBX not up after 7 min"; exit 1; }
+echo "sandbox $SBX: OpenClaw up"
+
+# exposure for the sign-in proxy (strip: the gateway drops any Authorization header from the caller)
+if osh service get "$SBX" ui "${OS[@]}" >/dev/null 2>&1; then echo "exposure $SBX/ui exists"
+else osh service expose "$SBX" 18789 ui "${OS[@]}" | tail -1; fi
+
+# night job: an OpenClaw automation (its own scheduler, in the sandbox), upserted by its declarationKey through
+# OpenClaw's admin RPC on loopback as the owner; the description carries the hash of the definition
+job="$(render "$ENVDIR/night-job.json")"
+job_rev="$(shasum -a 256 <<<"$job" | cut -c1-16)"
+job="$(jq -c --arg r "$job_rev" '.description += " [rev " + $r + "]"' <<<"$job")"
+rpc() { "$REPO/scripts/assistant-night-job.sh" "$OWNER" rpc "$@"; }
+if rpc cron.list '{}' | jq -e --arg r "[rev $job_rev]" '.payload.jobs[] | select(.declarationKey == "parasol:night-mail-check" and (.description | endswith($r)))' >/dev/null; then
+  echo "night job night-mail-check $job_rev exists"
+else
+  rpc cron.add "$job" | jq -re 'select(.ok) | (.payload.job // .payload) | "night job \(.name) set, schedule \(.schedule.expr)"' \
+    || { echo "night job not set"; exit 1; }
+fi
+echo "openshell: sandbox $SBX ready, sign-in https://$UI_HOST (gitops/envs/assistant-secured)"

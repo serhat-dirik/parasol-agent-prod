@@ -1,0 +1,9 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# Showcase 4, the secured personal assistant. In Git: the sign-in in namespace openshell (GitOps-only, see
+# gitops/platform/openshell/vap-openshell-namespace.yaml) and, as files read by scripts/assistant-provision.sh, the
+# OpenClaw configuration, the persona, the provider profiles and the Parasol skill catalog. The sandbox itself is
+# OpenShell gateway state, created by the provisioning script.
+namespace: openshell
+resources:
+  - signin-marcus.yaml

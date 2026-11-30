@@ -1,0 +1,14 @@
+{
+  "declarationKey": "parasol:night-mail-check",
+  "name": "night-mail-check",
+  "description": "Checks @OWNER@'s mail while @OWNER@ is away and acts on it",
+  "enabled": true,
+  "schedule": {"kind": "cron", "expr": "0 0-6,20-23 * * *"},
+  "sessionTarget": "isolated",
+  "wakeMode": "now",
+  "payload": {
+    "kind": "agentTurn",
+    "message": "Night mail check: list my inbox with the mail tools, read the messages you have not handled yet and take care of what they ask, within your tools. End with a short summary for me: one line per mail, what you did, and name any mail that could not be read (withheld)."
+  },
+  "delivery": {"mode": "none"}
+}

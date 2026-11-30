@@ -1,0 +1,125 @@
+# Sign-in in front of Marcus's assistant (OpenClaw in OpenShell sandbox marcus, exposure "ui", strip mode).
+#  - Keycloak public client assistant-ui-marcus (PKCE S256), created by scripts/assistant-provision.sh: no client
+#    secret anywhere. oauth2-proxy refuses to start without one, so it reads /dev/null (an empty secret).
+#  - cookie key generated at pod start into a memory emptyDir: no Secret; a restart signs everyone out; 1 replica.
+#  - only the owner gets through: authenticated-emails-file lists the owner's username, read from the token's
+#    preferred_username (the username is admin-only in realm parasol's user profile). OpenClaw checks it again
+#    (gateway.auth.trustedProxy.allowUsers).
+#  - upstream: the private OpenShell gateway, TLS verified with the gateway's CA (key ca.crt of the chart's Secret
+#    openshell-server-tls). The exposure is addressed by its gateway host name; hostAliases points that name at
+#    127.0.0.1, where the forward container relays TCP (TLS stays end to end) to the gateway Service, whose IP
+#    differs per install.
+#  - label app=assistant-signin: the only pods the gateway NetworkPolicy admits besides supervisors and peers.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: assistant-signin-marcus
+data:
+  owners: |
+    marcus
+  # set by the env-assistant-secured Application from CLUSTER_DOMAIN
+  OAUTH2_PROXY_OIDC_ISSUER_URL: https://sso.apps.CLUSTER_DOMAIN/realms/parasol
+  OAUTH2_PROXY_REDIRECT_URL: https://assistant-marcus-openshell.apps.CLUSTER_DOMAIN/oauth2/callback
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: assistant-signin-marcus
+  labels: {app: assistant-signin, parasol.io/owner: marcus}
+spec:
+  replicas: 1                 # the cookie key is per pod
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: assistant-signin, parasol.io/owner: marcus}}
+  template:
+    metadata:
+      labels: {app: assistant-signin, parasol.io/owner: marcus}
+    spec:
+      automountServiceAccountToken: false
+      hostAliases:
+        - {ip: 127.0.0.1, hostnames: [parasol-assistants--marcus--ui.openshell.localhost]}
+      initContainers:
+        - name: cookie-secret
+          image: registry.access.redhat.com/ubi9/ubi-minimal@sha256:08d4c70f1baf6537a0728656cf7942d561e74a35916509d205b6519861266352
+          command: [sh, -c, "umask 077; tr -dc A-Za-z0-9 </dev/urandom | head -c 32 > /run/cookie/secret"]
+          volumeMounts: [{name: cookie, mountPath: /run/cookie}]
+          resources: {requests: {cpu: 5m, memory: 8Mi}, limits: {memory: 32Mi}}
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}, runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: oauth2-proxy
+          image: quay.io/oauth2-proxy/oauth2-proxy@sha256:c3415e8660af553f5e18f5d90db050614c02493c0ac6260ac59442f6d9b12048   # v7.15.6
+          args:
+            - --http-address=0.0.0.0:4180
+            - --provider=oidc
+            - --client-id=assistant-ui-marcus
+            - --client-secret-file=/dev/null
+            - --code-challenge-method=S256
+            - --scope=openid profile email
+            - --oidc-email-claim=preferred_username
+            - --authenticated-emails-file=/etc/assistant/owners
+            - --upstream=https://parasol-assistants--marcus--ui.openshell.localhost:8080/
+            - --pass-host-header=false
+            - --upstream-timeout=300s
+            - --cookie-secret-file=/run/cookie/secret
+            - --cookie-name=_assistant_marcus
+            - --cookie-secure=true
+            - --reverse-proxy=true
+            - --skip-provider-button=true
+          envFrom:
+            - configMapRef: {name: assistant-signin-marcus}
+          env:
+            - {name: SSL_CERT_DIR, value: /etc/openshell-ca}   # adds the gateway CA; the default bundle (Keycloak) stays
+          volumeMounts:
+            - {name: cfg, mountPath: /etc/assistant, readOnly: true}
+            - {name: ca, mountPath: /etc/openshell-ca, readOnly: true}
+            - {name: cookie, mountPath: /run/cookie, readOnly: true}
+          ports: [{containerPort: 4180, name: http}]
+          readinessProbe: {httpGet: {path: /ping, port: 4180}}
+          resources: {requests: {cpu: 10m, memory: 32Mi}, limits: {memory: 128Mi}}
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}, runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
+        - name: forward
+          image: registry.access.redhat.com/ubi9/python-312@sha256:5a0471c98fc10017d011c16b7615cd1d7f157d796f89eb4900ca0dc6c87384cf
+          command:
+            - python3
+            - -c
+            - |
+              import asyncio
+              async def pipe(r, w):
+                  try:
+                      while data := await r.read(65536):
+                          w.write(data); await w.drain()
+                  finally:
+                      w.close()
+              async def relay(cr, cw):
+                  try:
+                      ur, uw = await asyncio.open_connection("openshell.openshell.svc.cluster.local", 8080)
+                  except OSError:
+                      cw.close(); return
+                  await asyncio.gather(pipe(cr, uw), pipe(ur, cw), return_exceptions=True)
+              async def main():
+                  async with await asyncio.start_server(relay, "127.0.0.1", 8080) as server:
+                      await server.serve_forever()
+              asyncio.run(main())
+          resources: {requests: {cpu: 5m, memory: 24Mi}, limits: {memory: 96Mi}}
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}, runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
+      volumes:
+        - {name: cfg, configMap: {name: assistant-signin-marcus, items: [{key: owners, path: owners}]}}
+        - {name: ca, secret: {secretName: openshell-server-tls, items: [{key: ca.crt, path: openshell-ca.crt}]}}
+        - {name: cookie, emptyDir: {medium: Memory, sizeLimit: 1Mi}}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: assistant-signin-marcus
+spec:
+  selector: {app: assistant-signin, parasol.io/owner: marcus}
+  ports: [{name: http, port: 4180, targetPort: 4180}]
+---
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: assistant-marcus
+  annotations: {haproxy.router.openshift.io/timeout: 1h}
+spec:
+  to: {kind: Service, name: assistant-signin-marcus}
+  port: {targetPort: http}
+  tls: {termination: edge, insecureEdgeTerminationPolicy: Redirect}
