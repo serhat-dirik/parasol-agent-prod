@@ -1,4 +1,5 @@
-# Alerts on the exporter's counters. Evaluated by the user-workload Prometheus itself (leaf-prometheus), not Thanos
+# Alerts on the exporter's counters. Each rule also catches a series born with its first event ("unless ... offset"),
+# which increase() misses (the exporter creates the series at 0 for every followed sandbox, but not for a new owner). Evaluated by the user-workload Prometheus itself (leaf-prometheus), not Thanos
 # Ruler: faster, and enough because the series are local to namespace openshell. Every alert names the sandbox and
 # its owner (or the policy) and stays up 10 minutes so it can be shown after the event.
 apiVersion: monitoring.coreos.com/v1
@@ -16,7 +17,11 @@ spec:
       interval: 15s
       rules:
         - alert: OpenShellSandboxEgressDenied
-          expr: sum by (sandbox, owner) (increase(openshell_events_total{kind="egress"}[2m])) > 0
+          expr: |
+            sum by (sandbox, owner) (increase(openshell_events_total{kind="egress"}[2m])) > 0
+            or
+            sum by (sandbox, owner) (openshell_events_total{kind="egress"}
+              unless openshell_events_total{kind="egress"} offset 2m) > 0
           for: 0m
           keep_firing_for: 10m
           labels: {severity: warning}
@@ -24,7 +29,11 @@ spec:
             summary: "Assistant sandbox {{ $labels.sandbox }} (owner {{ $labels.owner }}) tried a host its policy denies"
             description: "OpenShell denied egress from sandbox {{ $labels.sandbox }}. Which host and binary: openshell logs {{ $labels.sandbox }} --workspace parasol-assistants --source sandbox --since 10m | grep DENIED"
         - alert: OpenShellSandboxModelKeyNonNode
-          expr: sum by (sandbox, owner) (increase(openshell_events_total{kind="provider_key_non_node"}[2m])) > 0
+          expr: |
+            sum by (sandbox, owner) (increase(openshell_events_total{kind="provider_key_non_node"}[2m])) > 0
+            or
+            sum by (sandbox, owner) (openshell_events_total{kind="provider_key_non_node"}
+              unless openshell_events_total{kind="provider_key_non_node"} offset 2m) > 0
           for: 0m
           keep_firing_for: 10m
           labels: {severity: warning}
@@ -32,8 +41,7 @@ spec:
             summary: "A process other than the assistant used the model route in sandbox {{ $labels.sandbox }} (owner {{ $labels.owner }})"
             description: "An allowed connection on a _provider_* rule came from a binary other than /usr/local/bin/node: an exec child such as curl or python3 can spend the owner's model key. Check: openshell logs {{ $labels.sandbox }} --workspace parasol-assistants --source sandbox --since 10m | grep _provider_"
         - alert: OpenShellSandboxMemoryFlagged
-          # The scan repeats a note every run (2 min) while it is in memory. "unless ... offset 5m" catches a series
-          # born with its first flagged line, which increase() misses.
+          # The scan repeats a note every run (2 min) while it is in memory.
           expr: |
             sum by (sandbox, owner) (increase(openshell_events_total{kind="memory_flagged"}[5m])) > 0
             or

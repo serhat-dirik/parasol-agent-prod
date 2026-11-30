@@ -53,10 +53,27 @@ def flagged(log):
 
 
 def policy_changes(prev, now):
-    """Policies whose objects differ between two polls ({key: (uid, generation, policy)}); none on the first poll."""
-    if prev is None:
-        return []
-    return sorted({(prev.get(k) or now.get(k))[2] for k in set(prev) | set(now) if prev.get(k) != now.get(k)})
+    """Policies whose objects from the previous poll ({key: (uid, generation, policy)}) are gone or differ now.
+    A new object is not a change: on a fresh install the policies appear after the exporter's first poll."""
+    return sorted({v[2] for k, v in (prev or {}).items() if now.get(k) != v})
+
+
+def ocsf(line, seen):
+    """One supervisor log line read with timestamps=true: (reconnect cursor, event) for a new OCSF-JSON event, else
+    None. Dedupe by the event's metadata.uid, or by the line itself when it has none."""
+    stamp, _, rest = line.partition(" ")
+    i = rest.find("OCSF-JSON ")
+    if i < 0:
+        return None
+    try:
+        ev = json.loads(rest[i + 10:])
+    except ValueError:
+        return None
+    key = (ev.get("metadata") or {}).get("uid") or rest
+    if key in seen:
+        return None
+    seen.append(key)
+    return {"sinceTime": stamp[:19] + "Z"}, ev  # kubelet RFC3339Nano stamp, to the second; the dedupe covers the overlap
 
 
 SA = "/var/run/secrets/kubernetes.io/serviceaccount"
@@ -96,21 +113,15 @@ def inc(key, n=1):
 def follow(ns, pod_name, sandbox, owner, since):
     seen = deque(maxlen=2000)
     while True:
-        q = {"follow": "true", "container": "supervisor"}
+        q = {"follow": "true", "container": "supervisor", "timestamps": "true"}
         q.update(since)
         try:
             with api(f"/api/v1/namespaces/{ns}/pods/{pod_name}/log?" + urllib.parse.urlencode(q), stream=True) as r:
                 for raw in r:
-                    line = raw.decode("utf-8", "replace")
-                    i = line.find("OCSF-JSON ")
-                    if i < 0:
+                    got = ocsf(raw.decode("utf-8", "replace").rstrip("\n"), seen)
+                    if not got:
                         continue
-                    ev = json.loads(line[i + 10:])
-                    uid = ev.get("metadata", {}).get("uid")
-                    if uid in seen:
-                        continue
-                    seen.append(uid)
-                    since = {"sinceTime": line[:19] + "Z"}  # reconnect from the last event's second; uids dedupe
+                    since, ev = got
                     kind = classify(ev)
                     if kind:
                         inc(("events", sandbox, owner, kind))  # one supervisor pod per sandbox
@@ -156,12 +167,18 @@ def scans(start, done):
         uid, name = p["metadata"]["uid"], p["metadata"]["name"]
         if uid in done or p.get("status", {}).get("phase") not in ("Succeeded", "Failed"):
             continue
-        done.add(uid)
         fin = [c["state"]["terminated"]["finishedAt"] for c in p["status"].get("containerStatuses", [])
                if c["name"] == "scan" and "terminated" in c.get("state", {})]
         if not fin or ts(fin[0]) < start:  # never ran, or already counted before an exporter restart
+            done.add(uid)
             continue
-        for sandbox, owner in flagged(api(f"/api/v1/namespaces/{SCAN_NS}/pods/{name}/log?container=scan", raw=True)):
+        try:
+            log = api(f"/api/v1/namespaces/{SCAN_NS}/pods/{name}/log?container=scan", raw=True)
+        except Exception as e:  # not marked done: the next pass reads it again
+            print(f"scan log {name}: {e}", file=sys.stderr, flush=True)
+            continue
+        done.add(uid)
+        for sandbox, owner in flagged(log):
             inc(("events", sandbox, owner, "memory_flagged"))
         print(f"scanned {name}", flush=True)
 
@@ -250,10 +267,24 @@ def selftest():
 
     a = {("vap", "p"): ("u1", 1, "p"), ("binding", "p-ws"): ("u2", 1, "p")}
     assert policy_changes(None, a) == []                                       # first poll: baseline
+    assert policy_changes({}, a) == []                                         # fresh install: created after the baseline
+    assert policy_changes({("vap", "p"): a[("vap", "p")]}, a) == []           # a binding created later
     assert policy_changes(a, dict(a)) == []
     assert policy_changes(a, {**a, ("vap", "p"): ("u1", 2, "p")}) == ["p"]     # edited
     assert policy_changes(a, {("vap", "p"): a[("vap", "p")]}) == ["p"]         # binding deleted
     assert policy_changes(a, {**a, ("vap", "p"): ("u3", 1, "p")}) == ["p"]     # deleted and recreated between polls
+
+    seen = deque(maxlen=10)
+    t = "2026-11-29T11:07:59.123456789Z 2026-11-29T11:07:59.120Z OCSF-JSON "
+    got = ocsf(t + json.dumps(deny), seen)
+    assert got and got[0] == {"sinceTime": "2026-11-29T11:07:59Z"} and classify(got[1]) == "egress", got
+    assert ocsf(t.replace("59.1234", "59.9999") + json.dumps(deny), seen) is None  # same line again after a reconnect
+    t2 = "2026-11-29T11:08:00.000000001Z 2026-11-29T11:08:00.000Z OCSF-JSON "
+    assert ocsf(t2 + json.dumps(deny), seen)                                   # no uid, a later event: counted
+    with_uid = {**deny, "metadata": {"uid": "e1"}}
+    assert ocsf(t + json.dumps(with_uid), seen) and ocsf(t2 + json.dumps(with_uid), seen) is None
+    assert ocsf("2026-11-29T11:08:00Z 2026-11-29T11:08:00Z OCSF NET:OPEN [MED] DENIED", seen) is None
+    assert ocsf("2026-11-29T11:08:00Z 2026-11-29T11:08:00Z OCSF-JSON {broken", seen) is None
 
     counts.clear()
     inc(("events", "marcus", 'a"b', "egress"))

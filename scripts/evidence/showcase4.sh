@@ -187,9 +187,13 @@ for a in json.load(sys.stdin)["data"]["alerts"]:
   title "The exporter's counters for the secured assistants (openshell_events_total, by sandbox, owner and kind)"
   run "$METRICS | grep -E '^openshell_(events|admission_policy_changes)_total'" | sed 's/^/  /'
 
+  egress() {  # egress: the exporter's egress count for owner marcus (all its sandboxes)
+    $METRICS | awk '/^openshell_events_total\{/ && /owner="marcus"/ && /kind="egress"/ {n += $NF} END {print n + 0}'
+  }
   title "One denied request from inside sandbox marcus (example.com is not in its policy)"
   before=$(firing OpenShellSandboxEgressDenied | awk '$1 == "marcus"' | head -1)
-  [ -z "$before" ] || note "  already firing (owner sandbox activeAt = $before) from an earlier event: the counter shows the new one"
+  C0=$(egress)
+  [ -z "$before" ] || note "  already firing (owner sandbox activeAt = $before) from an earlier event: also requiring the egress count for marcus ($C0) to rise"
   T0=$(date -u +%Y-%m-%dT%H:%M:%S); S0=$(date +%s)
   run "openshell sandbox exec marcus --workspace $NS --no-tty -- curl -s -m 10 -o /dev/null -w 'example.com HTTP %{http_code}\\n' https://example.com/ </dev/null || true" | sed 's/^/  /'
   run "openshell logs marcus --workspace $NS --source sandbox --since 2m </dev/null | grep DENIED | grep example.com | tail -1 || true" | sed 's/^/  /'
@@ -199,10 +203,11 @@ for a in json.load(sys.stdin)["data"]["alerts"]:
   hit=""
   while [ $(( $(date +%s) - S0 )) -le 90 ]; do
     hit=$(firing OpenShellSandboxEgressDenied | awk -v t="$T0" -v b="$before" '$1 == "marcus" && (b != "" || $3 >= t)' | head -1)
+    [ -n "$hit" ] && [ -n "$before" ] && [ "$(egress)" -le "$C0" ] && hit=""   # an old alert, not this request
     [ -n "$hit" ] && break
     sleep 5
   done
-  if [ -n "$hit" ]; then echo "  firing: owner sandbox activeAt = $hit ($(( $(date +%s) - S0 )) s after the request)"
+  if [ -n "$hit" ]; then echo "  firing: owner sandbox activeAt = $hit, egress count for marcus $C0 -> $(egress) ($(( $(date +%s) - S0 )) s after the request)"
   else echo "  NOT FIRING with owner=marcus 90 s after the request"; fi
   run "$METRICS | grep 'kind=\"egress\"'" | sed 's/^/  /'
 
