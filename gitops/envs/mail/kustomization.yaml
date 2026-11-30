@@ -14,6 +14,10 @@ resources:
 configMapGenerator:
   - name: mail-config
     literals:
+      # THE list of mailboxes (realm usernames at parasol.example). It creates the mail server's users (with
+      # scripts/mail-users.sh, which reads it from here), limits webmail sign-in and is the only set of recipients
+      # send_message delivers to.
+      - users=rebecca,marcus,dev,nina.contractor
       # set by the env-mail Application from bootstrap's KEYCLOAK_INTERNAL_URL and CLUSTER_DOMAIN
       - tokenUrl=https://keycloak.keycloak.svc:8443/realms/parasol/protocol/openid-connect/token
       - issuer=https://sso.apps.CLUSTER_DOMAIN/realms/parasol

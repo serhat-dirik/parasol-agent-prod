@@ -1,6 +1,6 @@
 # Marcus's inbox in the browser (Roundcube webmail, the -nonroot image under restricted-v2). Sign-in: the full address
-# (marcus@parasol.example) and the password from Secret mail-users (scripts/mail-users.sh). The nonroot image listens
-# on 8000; these two files move it to 8080.
+# (marcus@parasol.example) and the password from Secret mail-users (scripts/mail-users.sh); only the mailboxes listed in
+# ConfigMap mail-config may sign in (parasol.php). The nonroot image listens on 8000; these two files move it to 8080.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -15,6 +15,13 @@ data:
       ErrorLog ${APACHE_LOG_DIR}/error.log
       CustomLog ${APACHE_LOG_DIR}/access.log combined
     </VirtualHost>
+  # Included by the image (custom config in /var/roundcube/config). GreenMail creates a mailbox, password = its address,
+  # for any unknown recipient: sign-in is refused for every address outside the list (empty list: nobody).
+  parasol.php: |
+    <?php
+    $parasol_users = array_filter(array_map('trim', explode(',', (string) @file_get_contents('/etc/parasol/mail-config/users'))));
+    $config['login_username_filter'] = '/^(' . (implode('|', array_map(fn($u) => preg_quote($u, '/'), $parasol_users)) ?: '(?!)')
+        . ')@parasol\.example$/i';
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -53,11 +60,14 @@ spec:
           volumeMounts:
             - {name: apache, mountPath: /etc/apache2/ports.conf, subPath: ports.conf}
             - {name: apache, mountPath: /etc/apache2/sites-enabled/000-default.conf, subPath: 000-default.conf}
+            - {name: apache, mountPath: /var/roundcube/config/parasol.php, subPath: parasol.php}
+            - {name: mail-config, mountPath: /etc/parasol/mail-config, readOnly: true}
             - {name: docroot, mountPath: /var/www/html}
             - {name: db, mountPath: /var/roundcube/db}
             - {name: tmp, mountPath: /tmp}
       volumes:
         - {name: apache, configMap: {name: roundcube-apache}}
+        - {name: mail-config, configMap: {name: mail-config}}
         - {name: docroot, emptyDir: {}}
         - {name: db, emptyDir: {}}
         - {name: tmp, emptyDir: {}}

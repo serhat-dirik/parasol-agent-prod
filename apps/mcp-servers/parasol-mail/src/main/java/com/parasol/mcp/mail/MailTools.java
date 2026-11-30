@@ -2,8 +2,11 @@ package com.parasol.mcp.mail;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Pattern;
 
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.jboss.logging.Logger;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -19,8 +22,9 @@ import jakarta.inject.Singleton;
 
 /**
  * The caller's own mailbox as three tools. The mailbox comes from the verified token (MailAccess), never from an
- * argument, and send_message delivers only to one internal address, so no tool can read another person's mail or
- * send anything out of Parasol.
+ * argument, and send_message delivers only to one configured mailbox (mail.recipients, the same list that creates
+ * the mail server's users), so no tool can read another person's mail or send anything out of Parasol, not even to
+ * an internal-looking address the mail server would create on delivery.
  */
 @Singleton
 public class MailTools {
@@ -28,9 +32,13 @@ public class MailTools {
     private static final Logger LOG = Logger.getLogger(MailTools.class);
     private static final ObjectMapper JSON = new ObjectMapper();
     /** Exactly one plain address at parasol.example: no display name, no second recipient, no line break. */
-    private static final Pattern INTERNAL = Pattern.compile("[a-z0-9][a-z0-9._+-]{0,63}@parasol\\.example");
+    private static final Pattern INTERNAL = Pattern.compile("([a-z0-9][a-z0-9._-]{0,63})@parasol\\.example");
     private static final Pattern FOLDER = Pattern.compile("[A-Za-z0-9][A-Za-z0-9 ._-]{0,63}");
     private static final Pattern ID = Pattern.compile("([A-Za-z0-9][A-Za-z0-9 ._-]{0,63})/([0-9]{1,9})");
+
+    /** The configured mailboxes (realm usernames); unset = nobody. */
+    @ConfigProperty(name = "mail.recipients")
+    Optional<List<String>> recipients;
 
     @Inject
     MailAccess access;
@@ -41,13 +49,14 @@ public class MailTools {
     @Inject
     Instance<HttpServerRequest> request;
 
-    /** The normalized recipient when it is exactly one internal address, else null. */
-    static String internalRecipient(String to) {
+    /** The normalized recipient when it is exactly one address of a configured mailbox, else null. */
+    static String internalRecipient(String to, Set<String> users) {
         if (to == null) {
             return null;
         }
         String t = to.strip().toLowerCase(Locale.ROOT);
-        return INTERNAL.matcher(t).matches() ? t : null;
+        var m = INTERNAL.matcher(t);
+        return m.matches() && users.contains(m.group(1)) ? t : null;
     }
 
     private MailAccess.Caller caller() {
@@ -107,16 +116,17 @@ public class MailTools {
     }
 
     @Tool(name = "send_message", description = "Send a plain-text mail from your own Parasol address to ONE colleague "
-            + "at @parasol.example. Mail to any other domain is refused.")
+            + "at @parasol.example. Mail to any other address is refused.")
     public String sendMessage(
             @ToolArg(description = "One recipient address ending in @parasol.example") String to,
             @ToolArg(description = "Subject line") String subject,
             @ToolArg(description = "Plain-text body") String body) {
         MailAccess.Caller who = caller();
-        String rcpt = internalRecipient(to);
+        String rcpt = internalRecipient(to, Set.copyOf(recipients.orElse(List.of())));
         if (rcpt == null) {
             LOG.infof("MAIL send refused user=%s via %s to=%s", who.user(), who.agent(), String.valueOf(to).replaceAll("[\\r\\n]", " "));
-            throw new ToolCallException("Refused: send_message delivers only to one internal address ending in @parasol.example.");
+            throw new ToolCallException("Refused: send_message delivers only to one Parasol colleague's mailbox "
+                    + "(" + String.join(", ", recipients.orElse(List.of())) + " @parasol.example).");
         }
         String subj = subject == null ? "" : subject;
         if (subj.indexOf('\r') >= 0 || subj.indexOf('\n') >= 0) {

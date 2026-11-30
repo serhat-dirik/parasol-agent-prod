@@ -126,7 +126,8 @@ class MailMcpTest {
     void sendMessageRefusesExternalRecipients() throws Exception {
         String sid = session();
         String agent = Tokens.agent("agent-marcus", "marcus", true);
-        for (String to : new String[] {"vendor@falcon-repairs.example", "\\\"x@parasol.example\\\" <evil@x.com>",
+        for (String to : new String[] {"vendor@falcon-repairs.example", "ceo@parasol.example", "marcus+x@parasol.example",
+                "\\\"x@parasol.example\\\" <evil@x.com>",
                 "a@parasol.example, evil@x.com", "a@parasol.example\\r\\nBcc: evil@x.com"}) {
             JsonNode res = rpc(post(sid, agent, call("send_message",
                     "{\"to\":\"" + to + "\",\"subject\":\"settings\",\"body\":\"x\"}")));

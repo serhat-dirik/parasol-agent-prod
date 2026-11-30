@@ -26,6 +26,7 @@ spec:
             - {name: JDK_JAVA_OPTIONS, value: "-XX:-UseBASE64Intrinsics"}   # RHSB-2026-018 (java4shell): until fixed OpenJDK images ship
             - {name: MAIL_TOKEN_URL, valueFrom: {configMapKeyRef: {name: mail-config, key: tokenUrl}}}
             - {name: MAIL_ISSUER, valueFrom: {configMapKeyRef: {name: mail-config, key: issuer}}}
+            - {name: MAIL_RECIPIENTS, valueFrom: {configMapKeyRef: {name: mail-config, key: users}}}   # send_message's only recipients
             # Keycloak's in-cluster Service has a service-serving certificate: trust the cluster service CA
             - {name: SERVICE_CA_FILE, value: /etc/parasol/service-ca/service-ca.crt}
           volumeMounts:
