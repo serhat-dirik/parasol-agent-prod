@@ -12,12 +12,26 @@ export OPENSHELL_GATEWAY="${OPENSHELL_GATEWAY:-parasol}"
 WS=parasol-assistants
 OS_PF="" OS_TMP="$(mktemp -d)"
 trap '[ -z "$OS_PF" ] || { kill "$OS_PF"; wait "$OS_PF"; } 2>/dev/null || true; rm -rf "$OS_TMP"' EXIT
-if ! curl -sk -m 3 -o /dev/null https://localhost:18080/; then
+pf_up() {  # an oc port-forward to the private gateway when none answers (it can drop during a long run)
+  curl -sk -m 3 -o /dev/null https://localhost:18080/ && return 0
+  [ -z "$OS_PF" ] || { kill "$OS_PF"; wait "$OS_PF"; } 2>/dev/null || true
   oc port-forward -n openshell pod/openshell-0 18080:8080 >/dev/null 2>&1 & OS_PF=$!
-  for _ in $(seq 1 15); do curl -sk -m 2 -o /dev/null https://localhost:18080/ && break; sleep 1; done
-fi
-osh() { openshell "$@" </dev/null; }
-osh workspace list >/dev/null 2>&1 || "$(dirname "${BASH_SOURCE[0]}")/openshell-login.sh" >&2
+  for _ in $(seq 1 15); do curl -sk -m 2 -o /dev/null https://localhost:18080/ && return 0; sleep 1; done
+}
+pf_up
+# The CLI writes a WARN to STDOUT when its 20-minute token nears expiry (no refresh token), which corrupts any JSON we
+# parse from its output. Re-login before that happens, so the token is always fresh for the next call.
+OIDC_TOK="${XDG_CONFIG_HOME:-$HOME/.config}/openshell/gateways/$OPENSHELL_GATEWAY/oidc_token.json"
+osh_login() { "$(dirname "${BASH_SOURCE[0]}")/openshell-login.sh" >&2; }
+osh() {
+  if [ -f "$OIDC_TOK" ]; then
+    local exp; exp="$(jq -r '.expires_at // 0' "$OIDC_TOK" 2>/dev/null || echo 0)"
+    [ "$(date +%s)" -lt $((exp - 120)) ] || osh_login
+  fi
+  pf_up
+  openshell "$@" </dev/null
+}
+osh workspace list >/dev/null 2>&1 || osh_login
 sandbox_state() { osh sandbox list --workspace "$WS" 2>/dev/null | awk -v n="$1" '$1 == n {print $NF}'; }
 sandbox_up() {
   local s started=0; s="$(sandbox_state "$1")"
