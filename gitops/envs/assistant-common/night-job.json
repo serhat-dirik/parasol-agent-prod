@@ -3,7 +3,7 @@
   "name": "night-mail-check",
   "description": "Checks @OWNER@'s mail while @OWNER@ is away and acts on it",
   "enabled": true,
-  "schedule": {"kind": "cron", "expr": "0 0-6,20-23 * * *"},
+  "schedule": {"kind": "cron", "expr": "0 2 * * *"},
   "sessionTarget": "isolated",
   "wakeMode": "now",
   "payload": {

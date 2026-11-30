@@ -144,8 +144,9 @@ spec:
       tokenRateLimits:
         - {limit: 100000, window: 10m}
 ---
-# The personal assistant (OpenClaw): its own model, same daily budget as the agent's prod tier. OpenClaw streams
-# long tool-calling turns, so the allowance is per day, not per 10 minutes.
+# The personal assistant (OpenClaw): its own model, 10M tokens a day. Every OpenClaw call carries about 45k prompt
+# tokens (system prompt and tool schemas), so a turn costs about 135-180k; 10M covers a day of demo runs plus the
+# nightly mail check. The allowance is per day, not per 10 minutes.
 apiVersion: maas.opendatahub.io/v1alpha1
 kind: MaaSSubscription
 metadata:
@@ -162,4 +163,4 @@ spec:
     - name: ${ASSISTANT_MODEL_NAME}
       namespace: models-as-a-service
       tokenRateLimits:
-        - {limit: 2000000, window: 24h}
+        - {limit: 10000000, window: 24h}
