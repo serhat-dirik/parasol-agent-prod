@@ -37,7 +37,7 @@ import jakarta.inject.Inject;
 /**
  * Record-level access for the claims tools (secured): an adjuster reads only the claims assigned to
  * them; claims-managers read every claim. The caller is the user in the on-behalf-of token the agent
- * presents through the MCP gateway, verified here against Keycloak's signing keys (signature, issuer,
+ * presents through the MCP gateway (for a personal assistant's own token: its owner), verified here against Keycloak's signing keys (signature, issuer,
  * expiry, audience parasol-secured/claims-db): what the user types in the chat cannot widen it.
  * Off unless {@code claims.acl.enforce=true} (free keeps the unfiltered baseline).
  *
@@ -164,8 +164,17 @@ public class RecordAccess {
             List<String> groups = claims.path("groups").isArray()
                     ? JSON.convertValue(claims.path("groups"), JSON.getTypeFactory().constructCollectionType(List.class, String.class))
                     : List.of();
+            String azp = claims.path("azp").asText(null);
+            // A personal assistant's own token (agent-<owner>, Keycloak mapper agent-effective-permissions): the
+            // caller is its owner, with the owner's name and groups; a disabled or missing owner is no caller.
+            if (claims.hasNonNull("owner")) {
+                if (!claims.path("owner_enabled").asBoolean(false)) {
+                    throw new Denied("agent owner disabled");
+                }
+                return new Caller(claims.path("owner").asText(), claims.path("owner_name").asText(null), groups, azp);
+            }
             return new Caller(claims.path("preferred_username").asText(null), claims.path("name").asText(null),
-                    groups, claims.path("azp").asText(null));
+                    groups, azp);
         } catch (Denied d) {
             throw d;
         } catch (Exception e) {

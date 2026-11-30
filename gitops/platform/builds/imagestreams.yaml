@@ -25,3 +25,8 @@ metadata: {name: knowledge-base}
 apiVersion: image.openshift.io/v1
 kind: ImageStream
 metadata: {name: currency-converter}
+---
+# Red Hat build of Keycloak + the agent-effective-permissions mapper (scripts/keycloak-agent-image.sh)
+apiVersion: image.openshift.io/v1
+kind: ImageStream
+metadata: {name: keycloak-agent}

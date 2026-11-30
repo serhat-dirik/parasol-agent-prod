@@ -46,6 +46,7 @@ public class ClaimsTools {
 
     private static final Pattern USER = Pattern.compile("\"preferred_username\"\\s*:\\s*\"([^\"]+)\"");
     private static final Pattern AZP = Pattern.compile("\"azp\"\\s*:\\s*\"([^\"]+)\"");
+    private static final Pattern OWNER = Pattern.compile("\"owner\"\\s*:\\s*\"([^\"]+)\"");
 
     /**
      * "marcus via parasol-claims-agent": the user (sub) and the agent (azp) of the bearer token on
@@ -102,9 +103,12 @@ public class ClaimsTools {
             }
             String[] parts = auth.substring(7).trim().split("\\.");
             String payload = new String(Base64.getUrlDecoder().decode(parts[1]), StandardCharsets.UTF_8);
-            Matcher u = USER.matcher(payload);
+            Matcher u = OWNER.matcher(payload);   // a personal assistant acts for its owner
+            if (!u.find() && !(u = USER.matcher(payload)).find()) {
+                return null;
+            }
             Matcher a = AZP.matcher(payload);
-            return u.find() && a.find() ? u.group(1) + " via " + a.group(1) : null;
+            return a.find() ? u.group(1) + " via " + a.group(1) : null;
         } catch (RuntimeException e) {
             return null;
         }

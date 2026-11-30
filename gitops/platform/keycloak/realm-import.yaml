@@ -2,6 +2,10 @@
 # resource-server clients are named <namespace>/<MCPServerRegistration name>, roles are tool:<name>,
 # and the resource_access claim of a user's token is what the gateway AuthPolicy checks.
 # Agents: parasol-claims-agent, parasol-fraud-agent act ON BEHALF OF a user (token exchange).
+# Personal assistants (agent-<owner>, scripts/assistant-provision.sh) are their own principals: their rights are the
+# owner's current tool roles within realm role agent-ceiling and the owner's agent_tools ticks (Keycloak mapper
+# agent-effective-permissions). scripts/agent-clients.sh syncs the ceiling from this file and adds the SPIFFE identity
+# provider and the agent_tools user-profile attribute (its options are the ceiling's tools).
 # Demo users: rebecca (adjuster), marcus (claims manager), dev, nina.contractor (night-shift contractor).
 # Passwords equal the username.
 apiVersion: k8s.keycloak.org/v2alpha1
@@ -206,6 +210,18 @@ spec:
           id.token.claim: 'false'
           introspection.token.claim: 'true'
     roles:
+      # What any personal assistant may ever use for its owner. No payouts by agents: no tool:approve_payout.
+      realm:
+      - name: agent-ceiling
+        description: Tools a personal assistant may use for its owner (owner's roles within this, narrowed by the owner's ticks)
+        composite: true
+        composites:
+          client:
+            parasol-secured/claims-db: [tool:get_claim, tool:list_claims_by_status, tool:get_claim_history, tool:get_claim_documents, tool:approve_claim, tool:release_payment]
+            parasol-secured/policy-docs: [tool:search_policies, tool:get_policy, tool:list_policies]
+            parasol-secured/fraud-check: [tool:fraud_check]
+            parasol-secured/knowledge-base: [tool:search_knowledge]
+            parasol-secured/currency-converter: [tool:convert_currency]
       client:
         parasol-secured/claims-db:
         - name: tool:get_claim
@@ -279,6 +295,7 @@ spec:
     groups:
     - name: adjusters
       path: /adjusters
+      attributes: {agent-ceiling: ['true']}
       clientRoles:
         parasol-secured/claims-db:
         - tool:get_claim
@@ -298,6 +315,7 @@ spec:
         - tool:convert_currency
     - name: claims-managers
       path: /claims-managers
+      attributes: {agent-ceiling: ['true']}
       clientRoles:
         parasol-secured/claims-db:
         - tool:get_claim
@@ -312,6 +330,7 @@ spec:
         parasol-secured/currency-converter: *id005
     - name: developers
       path: /developers
+      attributes: {agent-ceiling: ['true']}
       clientRoles:
         parasol-secured/claims-db: [tool:get_claim, tool:list_claims_by_status, tool:get_claim_history, tool:get_claim_documents]
         parasol-secured/policy-docs: *id001
@@ -320,10 +339,14 @@ spec:
     # or escalates: no approve_payout, no fraud_check (403 by least privilege). Night-shift user nina.contractor.
     - name: contractors
       path: /contractors
+      attributes: {agent-ceiling: ['true']}
       clientRoles:
         parasol-secured/claims-db: [tool:get_claim, tool:list_claims_by_status, tool:get_claim_history, tool:get_claim_documents]
         parasol-secured/policy-docs: *id001
         parasol-secured/knowledge-base: *id004
+    # Personal-assistant principals (service accounts of the agent-<owner> clients). No roles: rights follow the owner.
+    - name: agents
+      path: /agents
     users:
     - username: rebecca
       enabled: true

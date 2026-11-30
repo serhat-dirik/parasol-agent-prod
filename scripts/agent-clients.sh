@@ -17,6 +17,11 @@
 #  - realm events on (TOKEN_EXCHANGE etc.), so Keycloak > Events shows user + client per exchange
 #  - realm frontendUrl = the public sso URL: the issuer stays public when secured pods call Keycloak in-cluster
 #  - removes the retired 'parasol-agent' (password-grant service identity) and unused 'mcp-gateway' clients
+#  - personal assistants (agent-<owner>, created by scripts/assistant-provision.sh): identity provider 'spiffe'
+#    (SPIRE, trust domain parasol-demo) for their sandboxes' SPIFFE IDs; realm role agent-ceiling synced from
+#    gitops/platform/keycloak/realm-import.yaml (exactly its composites); the data groups marked there with
+#    agent-ceiling=true; group 'agents'; user-profile attributes type and owner (admin-only) and agent_tools (the
+#    owner's ticks, user-editable checkboxes in the Account Console, options = the ceiling's tools)
 # Mirrored into gitops/platform/keycloak/realm-import.yaml. Nothing secret is created or printed.
 set -euo pipefail
 
@@ -146,6 +151,41 @@ ceiling parasol-fraud-agent parasol-secured/policy-docs
 ceiling parasol-fraud-agent parasol-secured/fraud-check
 ceiling parasol-fraud-agent parasol-secured/knowledge-base
 ceiling parasol-fraud-agent parasol-secured/currency-converter
+
+# --- personal assistants: SPIFFE identity provider, agent ceiling, data groups, group agents, owner's ticks ---
+SPIFFE_IDP="$(jq -nc --arg b "https://oidc-discovery.$DOMAIN/keys" '{alias:"spiffe",
+  displayName:"SPIFFE workload identities (SPIRE, trust domain parasol-demo)",providerId:"spiffe",enabled:true,
+  hideOnLogin:true,config:{trustDomain:"spiffe://parasol-demo",bundleEndpoint:$b}}')"
+if kc -o /dev/null -w '%{http_code}' "$API/identity-provider/instances/spiffe" | grep -q 200; then
+  kc -X PUT "$API/identity-provider/instances/spiffe" -d "$SPIFFE_IDP" -o /dev/null -w "idp spiffe update http=%{http_code}\n"
+else  # needs Keycloak feature spiffe (scripts/keycloak-agent-image.sh)
+  kc -X POST "$API/identity-provider/instances" -d "$SPIFFE_IDP" -o /dev/null -w "idp spiffe create http=%{http_code}\n"
+fi
+REALM_FILE="$(dirname "$0")/../gitops/platform/keycloak/realm-import.yaml"
+realm_json() { python3 -c 'import json,sys,yaml; print(json.dumps(yaml.safe_load(open(sys.argv[1]))["spec"]["realm"]))' "$REALM_FILE"; }
+kc -X POST "$API/roles" -d '{"name":"agent-ceiling"}' -o /dev/null -w "role agent-ceiling http=%{http_code} (409 = exists)\n"
+kc -X PUT "$API/roles/agent-ceiling" -d "$(realm_json | jq -c '.roles.realm[] | select(.name=="agent-ceiling") | {name,description}')" \
+  -o /dev/null -w "role agent-ceiling description http=%{http_code}\n"
+want="$(realm_json | jq -r '.roles.realm[] | select(.name=="agent-ceiling") | .composites.client | to_entries[] | .key as $c | .value[] | "\($c) \(.)"' \
+  | while read -r c r; do kc "$API/clients/$(cuuid "$c")/roles/$(jq -rn --arg r "$r" '$r|@uri')"; done | jq -s -c 'map(select(.id))')"
+have="$(kc "$API/roles/agent-ceiling/composites")"
+extra="$(jq -nc --argjson h "$have" --argjson w "$want" '[$h[] | select(.id as $i | $w | map(.id) | index($i) | not)]')"
+[ "$extra" = "[]" ] || kc -X DELETE "$API/roles/agent-ceiling/composites" -d "$extra" -o /dev/null -w "agent-ceiling remove $(jq -r 'map(.name)|join(" ")' <<<"$extra") http=%{http_code}\n"
+kc -X POST "$API/roles/agent-ceiling/composites" -d "$want" -o /dev/null -w "agent-ceiling = $(jq -r 'map(.name)|join(" ")' <<<"$want") http=%{http_code}\n"
+for g in $(realm_json | jq -r '.groups[] | select(.attributes["agent-ceiling"] == ["true"]) | .name'); do
+  gid="$(kc -G "$API/groups" --data-urlencode "search=$g" --data-urlencode exact=true | jq -r --arg g "$g" '.[]|select(.name==$g)|.id' | head -1)"
+  [ -n "$gid" ] || { echo "group $g not found"; continue; }
+  kc "$API/groups/$gid" | jq -c '.attributes["agent-ceiling"]=["true"]' | kc -X PUT "$API/groups/$gid" -d @- -o /dev/null -w "group $g agent-ceiling=true http=%{http_code}\n"
+done
+kc -X POST "$API/groups" -d '{"name":"agents"}' -o /dev/null -w "group agents http=%{http_code} (409 = exists)\n"
+TOOLS="$(kc "$API/roles/agent-ceiling/composites" | jq -c '[.[].name | select(startswith("tool:")) | ltrimstr("tool:")] | unique')"
+kc "$API/users/profile" | jq -c --argjson tools "$TOOLS" '.attributes |= ([.[] | select(.name | IN("type","owner","agent_tools") | not)] + [
+  {name:"type", displayName:"Principal type", multivalued:false, permissions:{view:["admin"],edit:["admin"]}},
+  {name:"owner", displayName:"Agent owner (username)", multivalued:false, permissions:{view:["admin"],edit:["admin"]}},
+  {name:"agent_tools", displayName:"Tools my assistant may use", multivalued:true,
+   permissions:{view:["admin","user"],edit:["admin","user"]}, annotations:{inputType:"multiselect-checkboxes"},
+   validations:{options:{options:$tools}}}])' \
+  | kc -X PUT "$API/users/profile" -d @- -o /dev/null -w "user profile type/owner/agent_tools (options $(jq -r 'join(" ")' <<<"$TOOLS")) http=%{http_code}\n"
 
 # --- audience mappers: who may exchange whose token ---
 audience() {  # $1 client that issues/receives the token  $2 audience client added to it

@@ -6,8 +6,11 @@ metadata:
   name: keycloak
   annotations:
     argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+# spec.image is set by scripts/keycloak-agent-image.sh (RHBK + the agent mapper, by digest; the Application ignores it).
 spec:
   instances: 1
+  features:   # SPIFFE client authentication for the personal assistants (preview in RHBK 26.6)
+    enabled: [spiffe]
   env:   # RHSB-2026-018 (java4shell): until a fixed RHBK image ships
     - {name: JAVA_OPTS_APPEND, value: "-XX:-UseBASE64Intrinsics"}
   db:

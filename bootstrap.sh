@@ -173,7 +173,10 @@ done <<< "$PINS"
 
 log "7/11 Images (built from this checkout; the secured portal is built by the release pipeline)"
 if [ "${SKIP_BUILDS:-0}" = 1 ]; then echo "SKIP_BUILDS=1"
-else scripts/build-images.sh || warn "an image build failed" scripts/build-images.sh; fi
+else scripts/build-images.sh || warn "an image build failed" scripts/build-images.sh
+  # Keycloak with the agent mapper (personal assistants); an image change restarts Keycloak once
+  scripts/keycloak-agent-image.sh || warn "Keycloak agent image not applied: personal assistants get no tool rights" scripts/keycloak-agent-image.sh
+fi
 
 log "8/11 Keycloak realm, portal login client, agent identities"
 for i in $(seq 1 60); do curl -skf "https://sso.apps.$CLUSTER_DOMAIN/realms/parasol" >/dev/null && break

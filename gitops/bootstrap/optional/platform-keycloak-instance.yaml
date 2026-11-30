@@ -26,6 +26,9 @@ spec:
             - op: replace
               path: /spec/host
               value: sso.apps.${CLUSTER_DOMAIN}
+  # scripts/keycloak-agent-image.sh sets the image (RHBK + the agent mapper, built in-cluster, by digest)
+  ignoreDifferences:
+    - {group: k8s.keycloak.org, kind: Keycloak, name: keycloak, jsonPointers: [/spec/image]}
   syncPolicy:
     automated: {prune: true, selfHeal: true}
     syncOptions: [CreateNamespace=true, RespectIgnoreDifferences=true, ServerSideApply=true]

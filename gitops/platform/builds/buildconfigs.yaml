@@ -130,3 +130,21 @@ spec:
         - {name: DESCRIPTION_MODE, value: poisoned}
   output:
     to: {kind: ImageStreamTag, name: "currency-converter:1.4.3"}
+---
+# Keycloak with the agent mapper (apps/keycloak-agent-mapper). Started by scripts/keycloak-agent-image.sh with
+# --build-arg KEYCLOAK_IMAGE (the operator's RHBK image) and KC_BUILD_OPTS (the Keycloak CR's build options).
+apiVersion: build.openshift.io/v1
+kind: BuildConfig
+metadata: {name: keycloak-agent}
+spec:
+  successfulBuildsHistoryLimit: 2
+  failedBuildsHistoryLimit: 2
+  source: {type: Binary}
+  strategy:
+    type: Docker
+    dockerStrategy: {dockerfilePath: Containerfile}
+  output:
+    to: {kind: ImageStreamTag, name: "keycloak-agent:latest"}
+  resources:
+    requests: {memory: 2Gi}
+    limits: {cpu: "2", memory: 3Gi}

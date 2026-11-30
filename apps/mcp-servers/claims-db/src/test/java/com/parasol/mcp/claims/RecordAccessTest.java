@@ -62,4 +62,39 @@ class RecordAccessTest {
         a.issuer = Optional.empty();   // issuer derived from the (in-cluster) token URL: the public token no longer matches
         assertThrows(RecordAccess.Denied.class, () -> a.verify(jwt(kp, claims("\"parasol-secured/claims-db\"", exp))));
     }
+
+    /** A personal assistant's own token (azp agent-<owner>): the caller is its owner, with the owner's groups and name. */
+    static String agentClaims(String owner, String ownerName, String groups, boolean enabled, long exp) {
+        return "{\"iss\":\"" + ISS + "\",\"aud\":[\"https://mcp.example.com/mcp\",\"parasol-secured/claims-db\"],\"exp\":" + exp
+                + ",\"azp\":\"agent-" + owner + "\",\"preferred_username\":\"service-account-agent-" + owner + "\","
+                + "\"owner\":\"" + owner + "\",\"owner_enabled\":" + enabled
+                + (ownerName == null ? "" : ",\"owner_name\":\"" + ownerName + "\"") + ",\"groups\":" + groups + "}";
+    }
+
+    @Test
+    void agentTokenReadsWhatItsOwnerReadsNothingMore() throws Exception {
+        KeyPair kp = KeyPairGenerator.getInstance("RSA").generateKeyPair();
+        RecordAccess a = new RecordAccess();
+        a.tokenUrl = Optional.of(ISS + "/protocol/openid-connect/token");
+        a.issuer = Optional.empty();
+        a.keys.put("k1", kp.getPublic());
+        long exp = System.currentTimeMillis() / 1000 + 120;
+        ClaimView rebeccas = new ClaimView("CLM-1001", "Alice Nguyen", "auto", "UnderReview", "4200.00", "2026-05-14", "Rebecca Torres");
+        ClaimView angelas = new ClaimView("CLM-1029", "Amara Okafor", "home", "UnderReview", "19250.00", "2026-04-11", "Angela Davis");
+
+        RecordAccess.Caller m = a.verify(jwt(kp, agentClaims("marcus", "Marcus Johnson", "[\"claims-managers\"]", true, exp)));
+        assertEquals(new RecordAccess.Caller("marcus", "Marcus Johnson", List.of("claims-managers"), "agent-marcus"), m);
+        assertTrue(m.mayRead(rebeccas));
+        assertTrue(m.mayRead(angelas));
+
+        RecordAccess.Caller r = a.verify(jwt(kp, agentClaims("rebecca", "Rebecca Torres", "[\"adjusters\"]", true, exp)));
+        assertEquals("rebecca", r.user());
+        assertEquals("agent-rebecca", r.agent());
+        assertTrue(r.mayRead(rebeccas));
+        assertFalse(r.mayRead(angelas));
+
+        // owner disabled (or gone): no caller at all
+        assertThrows(RecordAccess.Denied.class,
+                () -> a.verify(jwt(kp, agentClaims("marcus", null, "[]", false, exp))));
+    }
 }

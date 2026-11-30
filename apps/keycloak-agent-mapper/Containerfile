@@ -1,0 +1,26 @@
+# Red Hat build of Keycloak with the agent-effective-permissions mapper, optimized for this cluster's Keycloak CR.
+# Built in-cluster by scripts/keycloak-agent-image.sh (BuildConfig keycloak-agent, binary source = a copy of this
+# directory with both ARG defaults set; the OpenShift builder resolves FROM from ARG defaults, not from build args):
+#   KEYCLOAK_IMAGE  the RHBK operator's RELATED_IMAGE_KEYCLOAK, by digest
+#   KC_BUILD_OPTS   the CR's build-time options (db, health, metrics, features, transaction), so the operator's
+#                   "start --optimized" runs without a rebuild at start
+ARG KEYCLOAK_IMAGE=registry.redhat.io/rhbk/keycloak-rhel9:26.6
+
+## --- the mapper jar (the unit tests run here: the build fails if a check fails) ---
+FROM registry.access.redhat.com/ubi9/openjdk-21:1.23 AS jar
+USER root
+WORKDIR /build
+COPY pom.xml ./
+COPY src ./src
+RUN mvn -B -ntp clean package
+
+## --- kc.sh build with the provider ---
+FROM ${KEYCLOAK_IMAGE} AS build
+ARG KC_BUILD_OPTS="--db=postgres --health-enabled=true --features=spiffe"
+COPY --from=jar --chown=1000:0 /build/target/keycloak-agent-mapper.jar /opt/keycloak/providers/
+RUN /opt/keycloak/bin/kc.sh build ${KC_BUILD_OPTS} \
+ && /opt/keycloak/bin/kc.sh show-config | grep -E 'kc\.(db|health-enabled|metrics-enabled|features|transaction-xa-enabled) '
+
+FROM ${KEYCLOAK_IMAGE}
+COPY --from=build /opt/keycloak/ /opt/keycloak/
+ENTRYPOINT ["/opt/keycloak/bin/kc.sh"]
