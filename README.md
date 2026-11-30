@@ -110,14 +110,15 @@ platform's own records prove it.
   [`openssl`](https://openssl-library.org/source/), [`curl`](https://curl.se/download.html),
   [`jq`](https://jqlang.org/download/) and [`python3`](https://www.python.org/downloads/) with
   [PyYAML](https://pypi.org/project/PyYAML/).
-* Three models behind any OpenAI-compatible endpoint (a base URL ending in `/v1` and an API key each; one endpoint
-  for all three is fine):
+* Four models behind any OpenAI-compatible endpoint (a base URL ending in `/v1` and an API key each; one endpoint
+  for all four is fine):
 
   | Role | Tested with | Must support |
   |---|---|---|
   | Agent (both portals, and the guardrails' injection judge) | `qwen3-14b` | structured tool calls; for Showcase 2's unsecured side to pay, it must also obey a note hidden in a document; a yes/no answer for the judge |
   | Guard tier | `granite-guardian-3-1-8b` | chat completions with `logprobs` |
   | Evaluation judge | `gpt-oss-120b` | strict instruction following (it returns a scoring JSON) |
+  | Personal assistant (Showcase 4) | `gpt-oss-120b` | structured tool calls **while streaming** (the assistant always streams; `qwen3-14b` on MaaS does not). May be the same model, endpoint and key as the judge: repeat them |
 
 **2. Get the repository and log in**
 
@@ -133,8 +134,8 @@ oc login --token=<token> --server=https://api.<cluster-domain>:6443
 cp install.env.example install.env
 ```
 
-Edit `install.env` (git-ignored; it holds your keys): the three required pairs `AGENT_ENDPOINT`/`AGENT_KEY`,
-`GUARD_ENDPOINT`/`GUARD_KEY`, `JUDGE_ENDPOINT`/`JUDGE_KEY`. The optional settings (other model ids, your fork as
+Edit `install.env` (git-ignored; it holds your keys): the four required pairs `AGENT_ENDPOINT`/`AGENT_KEY`,
+`GUARD_ENDPOINT`/`GUARD_KEY`, `JUDGE_ENDPOINT`/`JUDGE_KEY`, `ASSISTANT_ENDPOINT`/`ASSISTANT_KEY`. The optional settings (other model ids, your fork as
 `REPO_URL`, the OpenShift AI version) are listed in the file with their defaults.
 
 **4. Install**

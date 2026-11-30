@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Register the models the demo uses in the OpenShift AI Model Registry parasol-model-registry.
 
-The registry holds MODELS only. The three are external (AGENT_MODEL, GUARD_MODEL, JUDGE_MODEL), served by OpenShift
+The registry holds MODELS only. The four are external (AGENT_MODEL, GUARD_MODEL, JUDGE_MODEL, ASSISTANT_MODEL), served by OpenShift
 AI Models-as-a-Service: one RegisteredModel each (labels external, MaaS, <role>) with one version named after the
 model's own release (qwen3-14b 3.0.0, gpt-oss-120b 1.0.0, granite-guardian-3-1-8b 3.1.0; <ROLE>_MODEL_VERSION
 overrides), whose artifact URI is the model's MaaS endpoint. No weights: the provider serves the model, MaaS governs
@@ -15,7 +15,7 @@ Stdlib only (urllib). Config (env):
   MR_BASE_URL   model-registry REST base. Default in-cluster kube-rbac-proxy service.
   MR_TOKEN      bearer token; else read from TOKEN_FILE; else the pod SA token.
   MR_INSECURE   "1" (default) to skip TLS verify (lab reencrypt / service CA).
-  MAAS_BASE_URL, <ROLE>_MODEL, <ROLE>_MODEL_NAME, <ROLE>_ENDPOINT, <ROLE>_MODEL_VERSION   (ROLE = AGENT, GUARD, JUDGE)
+  MAAS_BASE_URL, <ROLE>_MODEL, <ROLE>_MODEL_NAME, <ROLE>_ENDPOINT, <ROLE>_MODEL_VERSION   (ROLE = AGENT, GUARD, JUDGE, ASSISTANT)
 """
 import json, os, ssl, sys, urllib.error, urllib.parse, urllib.request
 
@@ -84,7 +84,8 @@ def maas_models():
     out = {}
     for role, uses in (("agent", "claims assistant in both portals (secured: through the guardrails proxy)"),
                        ("guard", "guard MaaS tier"),
-                       ("judge", "LLM judge of the release evaluation and the sampled online judge")):
+                       ("judge", "LLM judge of the release evaluation and the sampled online judge"),
+                       ("assistant", "personal assistant (OpenClaw) on the assistant MaaS tier")):
         model = os.environ.get(f"{role.upper()}_MODEL", "")
         if not model:
             continue

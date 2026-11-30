@@ -24,7 +24,7 @@ spec:
             - {name: AGENT_MODEL, value: "${AGENT_MODEL}"}
             - {name: AGENT_ENDPOINT, value: "${AGENT_ENDPOINT}"}
             - {name: JUDGE_MODEL, value: "${JUDGE_MODEL}"}
-            # The three external models, registered as served by MaaS (endpoint = MAAS_BASE_URL/models-as-a-service/<name>/v1).
+            # The four external models, registered as served by MaaS (endpoint = MAAS_BASE_URL/models-as-a-service/<name>/v1).
             - {name: MAAS_BASE_URL, value: "https://maas.apps.${CLUSTER_DOMAIN}"}
             - {name: AGENT_MODEL_NAME, value: "${AGENT_MODEL_NAME}"}
             - {name: GUARD_MODEL, value: "${GUARD_MODEL}"}
@@ -32,6 +32,9 @@ spec:
             - {name: GUARD_ENDPOINT, value: "${GUARD_ENDPOINT}"}
             - {name: JUDGE_MODEL_NAME, value: "${JUDGE_MODEL_NAME}"}
             - {name: JUDGE_ENDPOINT, value: "${JUDGE_ENDPOINT}"}
+            - {name: ASSISTANT_MODEL, value: "${ASSISTANT_MODEL}"}
+            - {name: ASSISTANT_MODEL_NAME, value: "${ASSISTANT_MODEL_NAME}"}
+            - {name: ASSISTANT_ENDPOINT, value: "${ASSISTANT_ENDPOINT}"}
             - {name: HOME, value: "/tmp"}
           volumeMounts:
             - {name: scripts, mountPath: /scripts}
