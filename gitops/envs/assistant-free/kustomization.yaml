@@ -1,0 +1,18 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# Showcase 4, Marcus's assistant unsecured. "It works, ship it": the same OpenClaw image, persona and night job as the
+# secured side (../assistant-common), as a plain Deployment with a public Route, the real model key in its
+# configuration, the unauthenticated claims-db of parasol-free and its own mail. No controls are added here.
+namespace: parasol-assistant-free
+resources:
+  - namespace.yaml
+  - ../assistant-common
+  - openclaw.yaml
+  - mail.yaml
+configMapGenerator:
+  - name: openclaw-config
+    files: [openclaw.json]
+  - name: assistant-env
+    literals:
+      - PUBLIC_ORIGIN=https://assistant-marcus-free.apps.CLUSTER_DOMAIN   # set by the env-assistant-free Application
+    options: {disableNameSuffixHash: true}

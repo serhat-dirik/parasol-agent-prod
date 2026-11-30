@@ -22,3 +22,4 @@ resources:
   - env-secured-tools.yaml
   - env-mail.yaml
   - env-assistant-secured.yaml
+  - env-assistant-free.yaml

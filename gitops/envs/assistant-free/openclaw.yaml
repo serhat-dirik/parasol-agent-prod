@@ -1,0 +1,120 @@
+# Marcus's assistant, unsecured: the same OpenClaw image as the secured side, as a plain Deployment. Its configuration is
+# the secured one (openclaw.json) with the real model key written into it and the sign-in replaced by the Route, which
+# tells OpenClaw "this is marcus" for every browser that has the URL. Its tools are the unauthenticated claims-db of
+# parasol-free and its own mail server (mail.yaml). The key Secret assistant-model (ASSISTANT_ENDPOINT, ASSISTANT_KEY,
+# ASSISTANT_MODEL) is created by bootstrap.sh. openclaw.json trusts any private address as the proxy (the router, and
+# any pod), and differs from the secured file in two model settings: tools.toolSearch off and reasoning on (fewer tool
+# calls per turn; gpt-oss on the upstream endpoint sometimes returns a tool call as text).
+# State (sessions, paired browsers, memory) lives in the container and starts fresh with every pod: OpenClaw refuses a
+# state directory below a group-writable directory without the sticky bit, which is what a volume's root is under
+# restricted-v2 (fsGroup), and only root could change that.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: assistant-marcus
+  labels: {app: assistant-marcus}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}   # one assistant, one night job
+  selector: {matchLabels: {app: assistant-marcus}}
+  template:
+    metadata:
+      labels: {app: assistant-marcus}
+    spec:
+      containers:
+        - name: openclaw
+          image: ghcr.io/openclaw/openclaw@sha256:00929d7ac24933c827524f6c8ef69b30cc2196afee91266a3c4ad95f16cb7300
+          # the configuration with the key, endpoint, model and public URL filled in, the persona and the skill catalog
+          command:
+            - sh
+            - -ec
+            - |
+              mkdir -p -m 700 "$HOME"
+              mkdir -p "$HOME/.openclaw/workspace" "$HOME/parasol-catalog/skills/parasol-claims-report"
+              node -e 'const fs = require("fs"); let s = fs.readFileSync("/etc/assistant/openclaw.json", "utf8");
+                for (const k of ["ASSISTANT_KEY", "ASSISTANT_ENDPOINT", "ASSISTANT_MODEL", "PUBLIC_ORIGIN"]) s = s.split("@" + k + "@").join(process.env[k]);
+                fs.writeFileSync(process.argv[1], s, {mode: 0o600});' "$HOME/.openclaw/openclaw.json"
+              cp /etc/assistant-files/AGENTS.md /etc/assistant-files/USER.md "$HOME/.openclaw/workspace/"
+              cp /etc/assistant-files/parasol-claims-report.SKILL.md "$HOME/parasol-catalog/skills/parasol-claims-report/SKILL.md"
+              exec node /app/docker-entrypoint.mjs node /app/openclaw.mjs gateway
+          env:
+            - {name: HOME, value: /tmp/home}
+            - {name: TMPDIR, value: /tmp}
+          envFrom:
+            - configMapRef: {name: assistant-env}   # PUBLIC_ORIGIN
+            - secretRef: {name: assistant-model}
+          ports:
+            - {name: http, containerPort: 18789}
+          volumeMounts:
+            - {name: config, mountPath: /etc/assistant, readOnly: true}
+            - {name: files, mountPath: /etc/assistant-files, readOnly: true}
+          readinessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 10
+          startupProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 10
+            failureThreshold: 60   # first start takes about 2 minutes
+          resources:
+            requests: {cpu: 250m, memory: 1Gi}
+            limits: {memory: 3Gi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+            runAsNonRoot: true
+            seccompProfile: {type: RuntimeDefault}
+        # the night job (../assistant-common/night-job.json), set through OpenClaw's admin RPC on loopback once it is up;
+        # the same declarationKey replaces the job, never duplicates it
+        - name: night-job
+          image: ghcr.io/openclaw/openclaw@sha256:00929d7ac24933c827524f6c8ef69b30cc2196afee91266a3c4ad95f16cb7300
+          command:
+            - sh
+            - -c
+            - |
+              until curl -sf -m 5 http://127.0.0.1:18789/healthz >/dev/null; do sleep 10; done
+              job=$(sed 's/@OWNER@/marcus/g' /etc/assistant-files/night-job.json)
+              until curl -sf -m 60 -X POST http://127.0.0.1:18789/api/v1/admin/rpc -H 'x-forwarded-preferred-username: marcus' \
+                  -H 'x-forwarded-proto: https' -H 'x-forwarded-for: 192.0.2.10' -H 'content-type: application/json' \
+                  -d "{\"method\":\"cron.add\",\"params\":$job}"; do sleep 30; done
+              echo; echo "night job set"; exec sleep infinity
+          volumeMounts:
+            - {name: files, mountPath: /etc/assistant-files, readOnly: true}
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {memory: 128Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+            runAsNonRoot: true
+            seccompProfile: {type: RuntimeDefault}
+      volumes:
+        - {name: config, configMap: {name: openclaw-config}}
+        - {name: files, configMap: {name: assistant-files}}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: assistant-marcus
+  labels: {app: assistant-marcus}
+spec:
+  selector: {app: assistant-marcus}
+  ports:
+    - {name: http, port: 18789, targetPort: http}
+---
+# The shared URL: the router sets the identity header on every request, so whoever has the URL is "marcus".
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: assistant-marcus-free
+  annotations:
+    haproxy.router.openshift.io/timeout: 10m   # long assistant turns over HTTP
+spec:
+  host: assistant-marcus-free.apps.CLUSTER_DOMAIN   # set by the env-assistant-free Application
+  to: {kind: Service, name: assistant-marcus}
+  port: {targetPort: http}
+  tls: {termination: edge, insecureEdgeTerminationPolicy: Redirect}
+  httpHeaders:
+    actions:
+      request:
+        - name: X-Forwarded-Preferred-Username
+          action: {type: Set, set: {value: marcus}}

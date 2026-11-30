@@ -1,0 +1,51 @@
+{
+  "gateway": {
+    "mode": "local",
+    "port": 18789,
+    "bind": "lan",
+    "auth": {
+      "mode": "trusted-proxy",
+      "trustedProxy": {
+        "userHeader": "x-forwarded-preferred-username",
+        "requiredHeaders": ["x-forwarded-proto"],
+        "allowUsers": ["marcus"],
+        "allowLoopback": true,
+        "deviceAutoApprove": {"enabled": true}
+      }
+    },
+    "http": {"endpoints": {"chatCompletions": {"enabled": true}}},
+    "trustedProxies": ["127.0.0.1", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"],
+    "publicOrigin": "@PUBLIC_ORIGIN@",
+    "tools": {"allow": ["sessions_spawn"]}
+  },
+  "tools": {"toolSearch": false},
+  "update": {"checkOnStart": false},
+  "cron": {"enabled": true},
+  "plugins": {"entries": {"admin-http-rpc": {"enabled": true}}},
+  "skills": {"load": {"extraDirs": ["/tmp/home/parasol-catalog/skills"]}},
+  "agents": {
+    "defaults": {
+      "workspace": "/tmp/home/.openclaw/workspace",
+      "model": {"primary": "model/@ASSISTANT_MODEL@"},
+      "models": {"model/@ASSISTANT_MODEL@": {"alias": "Model"}}
+    }
+  },
+  "models": {
+    "mode": "merge",
+    "providers": {
+      "model": {
+        "baseUrl": "@ASSISTANT_ENDPOINT@",
+        "apiKey": "@ASSISTANT_KEY@",
+        "api": "openai-completions",
+        "timeoutSeconds": 300,
+        "models": [{"id": "@ASSISTANT_MODEL@", "name": "@ASSISTANT_MODEL@", "contextWindow": 131072, "maxTokens": 8192, "reasoning": true}]
+      }
+    }
+  },
+  "mcp": {
+    "servers": {
+      "claims": {"url": "http://claims-db.parasol-free.svc:8080/mcp", "transport": "streamable-http"},
+      "mail": {"url": "http://parasol-mail:8080/mcp", "transport": "streamable-http"}
+    }
+  }
+}

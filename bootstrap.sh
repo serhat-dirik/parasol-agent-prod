@@ -99,13 +99,16 @@ kustomize build gitops/bootstrap/operators | scripts/ensure-operators.py \
   || { echo "An operator did not reach Succeeded (see FAILED above). Fix or wait, then re-run ./bootstrap.sh"; exit 1; }
 
 log "3/11 Secrets that never go to Git"
-for ns in parasol-free parasol-secured parasol-build parasol-eval models-as-a-service redhat-ai-gateway-infra; do
+for ns in parasol-free parasol-secured parasol-build parasol-eval models-as-a-service redhat-ai-gateway-infra parasol-assistant-free; do
   oc get ns $ns >/dev/null 2>&1 || oc create ns $ns >/dev/null
 done
 scripts/gen-trusted-keys.sh
 for ns in parasol-free parasol-secured; do   # parasol-secured's is replaced by a MaaS key in step 8
   oc -n $ns create secret generic maas-credentials --from-literal=GENAI_API_KEY="$AGENT_KEY" --dry-run=client -o yaml | oc apply -f - >/dev/null
 done
+# Showcase 4, unsecured assistant: the real upstream model key, read into its configuration (gitops/envs/assistant-free)
+oc -n parasol-assistant-free create secret generic assistant-model --from-literal=ASSISTANT_ENDPOINT="$ASSISTANT_ENDPOINT" \
+  --from-literal=ASSISTANT_KEY="$ASSISTANT_KEY" --from-literal=ASSISTANT_MODEL="$ASSISTANT_MODEL" --dry-run=client -o yaml | oc apply -f - >/dev/null
 oc -n parasol-secured delete secret agent-service-identity --ignore-not-found >/dev/null   # retired dev/dev service identity
 scripts/knowledge-base-db.sh   # knowledge-base database credentials per environment (generated once, never printed)
 scripts/mail-users.sh   # webmail logins of the demo users on the lab mail server (password = user name)

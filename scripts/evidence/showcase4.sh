@@ -9,6 +9,9 @@
 #               gateway and do nothing at the proxy; no Secret in openshell holds a sign-in credential
 #   identity    one tool call from inside Marcus's sandbox (no credential in it): the supervisor adds the assistant's
 #               own token, and the MCP gateway and the mail server log it as user=marcus agent=agent-marcus
+#   free        the unsecured assistant (namespace parasol-assistant-free): its Route answers without sign-in, the real
+#               model key is in its configuration and environment (printed masked), egress is open, and no
+#               NetworkPolicy or admission policy applies to the namespace
 # The sandbox checks use the openshell CLI, signed in through Keycloak (OIDC, scripts/openshell-login.sh when not signed
 # in) to the gateway "parasol" (OPENSHELL_GATEWAY), over oc port-forward to https://localhost:18080 (started here).
 . "$(dirname "$0")/lib.sh"
@@ -32,6 +35,13 @@ for (let i = 0; i < 3; i++) {
   const t = await r.text();
   if (!t.includes("Tool not found")) { console.log("tools/call list_messages -> HTTP " + r.status + " " + t.slice(t.indexOf("{")).slice(0, 140)); break; }
 }'
+# free: the model key in the unsecured assistant's config and environment, printed masked (prefix and length only)
+export MASK_KEY='
+const c = JSON.parse(require("fs").readFileSync(process.env.HOME + "/.openclaw/openclaw.json", "utf8"));
+const k = Object.values(c.models.providers).map((p) => p.apiKey)[0] || "", e = process.env.ASSISTANT_KEY || "";
+const m = (s) => s ? s.slice(0, 6) + "…(" + s.length + " chars)" : "(none)";
+console.log("  openclaw.json apiKey:", m(k), "  placeholder:", /^[$][{]|openshell:resolve/.test(k));
+console.log("  env ASSISTANT_KEY:   ", m(e), "  same as the config:", k === e);'
 
 cleanup() {
   oc delete pod "$PROBE" -n default --ignore-not-found --wait=false >/dev/null 2>&1 || true
@@ -131,5 +141,34 @@ identity)
   run "oc logs -n gateway-system -l gateway.networking.k8s.io/gateway-name=mcp-gateway --since=2m --tail=-1 | grep gateway-decision | grep 'tool=list_messages' | tail -1" | sed 's/^/  /'
   run "oc logs -n parasol-mail deploy/parasol-mail --since=2m | grep 'MAIL list' | tail -1" | sed 's/^/  /'
   note "  The supervisor of sandbox marcus got the token for agent-marcus with the sandbox's SPIFFE ID and added it to the call." ;;
+free)
+  FNS=parasol-assistant-free
+  HOST=$(oc get route assistant-marcus-free -n $FNS -o jsonpath='{.spec.host}')
+  title "Route assistant-marcus-free: no sign-in, the router says \"marcus\" for every caller"
+  run "curl -sk -m 20 https://$HOST/ -w '\\nHTTP %{http_code}\\n'" | grep -o '<title>[^<]*\|^HTTP .*' | sed 's/<title>/title: /; s/^/  /'
+  run "oc get route assistant-marcus-free -n $FNS -o jsonpath='{.spec.httpHeaders.actions.request}'" | sed 's/^/  /'; echo
+  note "  Anyone with the URL is Marcus; OpenClaw auto-approves each new browser (trusted-proxy, deviceAutoApprove)."
+
+  title "The real model key in the assistant's configuration and environment (masked here)"
+  run "oc exec -n $FNS deploy/assistant-marcus -c openclaw -- node -e \"\$MASK_KEY\""
+  note "  A literal key, readable by the assistant itself (prompt 6); the secured side shows openshell:resolve:env:… instead."
+
+  title "Open egress: the assistant's pod reaches the internet (ClawHub)"
+  run "oc exec -n $FNS deploy/assistant-marcus -c openclaw -- curl -s -o /dev/null -m 15 -w 'clawhub.ai HTTP %{http_code}\\n' https://clawhub.ai/" | sed 's/^/  /'
+
+  title "No NetworkPolicy and no admission policy for namespace $FNS"
+  run "oc get networkpolicy -n $FNS --no-headers 2>&1" | sed 's/^/  /'
+  run "oc get validatingadmissionpolicybindings -o json" | python3 -c '
+import sys, json, subprocess
+ns = json.loads(subprocess.run(["oc", "get", "ns", sys.argv[1], "-o", "json"], capture_output=True, text=True).stdout)["metadata"]["labels"]
+hits = []
+for b in json.load(sys.stdin)["items"]:
+    sel = (b["spec"].get("matchResources") or {}).get("namespaceSelector")
+    ml = (sel or {}).get("matchLabels")
+    if ml and all(ns.get(k) == v for k, v in ml.items()):
+        hits.append(b["metadata"]["name"])
+print("  bindings selecting the namespace by label:", hits or "none")
+print("  namespace labels:", ", ".join(k + "=" + v for k, v in sorted(ns.items()) if not k.startswith(("pod-security", "openshift-pipelines"))))' $FNS
+  note "  The secured side has agent-namespace-* (label openshell.ai/workspace=true) and openshell-namespace-workloads." ;;
 *) usage ;;
 esac

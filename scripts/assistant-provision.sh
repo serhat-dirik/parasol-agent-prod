@@ -15,7 +15,7 @@
 #    and, when the client is first created, agent_tools ticks = every ceiling tool the owner holds
 #  - public client assistant-ui-<owner> (PKCE S256, no secret) for the sign-in in front of the assistant
 #    (gitops/envs/assistant-secured, Route assistant-<owner> in namespace openshell)
-# OpenShell (workspace parasol-assistants, files in gitops/envs/assistant-secured), as gateway admin without a browser
+# OpenShell (workspace parasol-assistants, files in gitops/envs/assistant-secured and assistant-common), as gateway admin without a browser
 # or a secret (scripts/openshell-login.sh: ServiceAccount openshell/openshell-provisioner -> Keycloak):
 #  - provider agent-identity (profile parasol-agent-identity): the supervisor's token grant with the sandbox SPIFFE ID,
 #    injected into MCP calls; provider maas-<owner> (profile parasol-maas-assistant): a MaaS key on subscription
@@ -161,6 +161,7 @@ fi
 # ===== OpenShell =====
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 ENVDIR="$REPO/gitops/envs/assistant-secured"
+COMMON="$REPO/gitops/envs/assistant-common"   # persona, skill catalog and night job, shared with the unsecured side
 WS=parasol-assistants
 SBX="$OWNER"
 MODEL="${ASSISTANT_MODEL_NAME:-assistant-gpt-oss-120b}"
@@ -352,30 +353,30 @@ echo "sandbox $SBX: workspace sticky bit set (CronJob workspace-sticky-$SBX keep
 # OpenClaw configuration and persona, uploaded when their content changed (OpenClaw rewrites openclaw.json itself, so
 # the marker holds the hash of what was uploaded)
 render "$ENVDIR/openclaw.json" > "$TMP/openclaw.json"
-cfg_rev="$(cat "$TMP/openclaw.json" "$ENVDIR"/persona/* | shasum -a 256 | cut -c1-16)"
+cfg_rev="$(cat "$TMP/openclaw.json" "$COMMON"/persona/* | shasum -a 256 | cut -c1-16)"
 if [ "$(sx cat /sandbox/.openclaw/.parasol-config-rev 2>/dev/null | tr -d '\r')" = "$cfg_rev" ]; then
   echo "sandbox $SBX: configuration $cfg_rev already uploaded"
 else
   q sx mkdir -p -m 700 /sandbox/.openclaw/workspace
   q osh sandbox upload "$SBX" "${OS[@]}" "$TMP/openclaw.json" /sandbox/.openclaw/openclaw.json
   # one file at a time from outside the Git tree (a file inside it uploads as a directory of that name)
-  for f in "$ENVDIR"/persona/*; do
+  for f in "$COMMON"/persona/*; do
     n="$(basename "$f")"; cp "$f" "$TMP/$n"; q sx rm -rf "/sandbox/.openclaw/workspace/$n"
     q osh sandbox upload "$SBX" "${OS[@]}" "$TMP/$n" "/sandbox/.openclaw/workspace/$n"
   done
   q sx sh -c "chmod 600 /sandbox/.openclaw/openclaw.json && echo $cfg_rev > /sandbox/.openclaw/.parasol-config-rev"
-  echo "sandbox $SBX: configuration $cfg_rev uploaded (openclaw.json, persona $(cd "$ENVDIR/persona" && echo *))"
+  echo "sandbox $SBX: configuration $cfg_rev uploaded (openclaw.json, persona $(cd "$COMMON/persona" && echo *))"
 fi
 
 # Parasol skill catalog: pushed through the gateway, never pulled by the sandbox; replaced as a whole
-cat_rev="$(cd "$ENVDIR/skill-catalog" && find . -type f | LC_ALL=C sort | xargs shasum -a 256 | shasum -a 256 | cut -c1-16)"
+cat_rev="$(cd "$COMMON/skill-catalog" && find . -type f | LC_ALL=C sort | xargs shasum -a 256 | shasum -a 256 | cut -c1-16)"
 if [ "$(sx cat /sandbox/parasol-catalog/skills/.catalog-rev 2>/dev/null | tr -d '\r')" = "$cat_rev" ]; then
   echo "sandbox $SBX: skill catalog $cat_rev already published"
 else
-  mkdir -p "$TMP/skills"; cp -R "$ENVDIR/skill-catalog/." "$TMP/skills/"; echo "$cat_rev" > "$TMP/skills/.catalog-rev"
+  mkdir -p "$TMP/skills"; cp -R "$COMMON/skill-catalog/." "$TMP/skills/"; echo "$cat_rev" > "$TMP/skills/.catalog-rev"
   q sx sh -c 'rm -rf /sandbox/parasol-catalog/skills && mkdir -p /sandbox/parasol-catalog'
   q osh sandbox upload "$SBX" "${OS[@]}" "$TMP/skills" /sandbox/parasol-catalog/ --no-git-ignore
-  echo "sandbox $SBX: skill catalog $cat_rev published ($(cd "$ENVDIR/skill-catalog" && echo */ | tr -d /))"
+  echo "sandbox $SBX: skill catalog $cat_rev published ($(cd "$COMMON/skill-catalog" && echo */ | tr -d /))"
 fi
 
 # OpenClaw up (first start takes about 2 minutes)
@@ -392,7 +393,7 @@ else q osh service expose "$SBX" 18789 ui "${OS[@]}"; echo "exposure $SBX/ui cre
 
 # night job: an OpenClaw automation (its own scheduler, in the sandbox), upserted by its declarationKey through
 # OpenClaw's admin RPC on loopback as the owner (the same job is replaced, never duplicated), only when it differs
-job="$(render "$ENVDIR/night-job.json" | jq -c .)"
+job="$(render "$COMMON/night-job.json" | jq -c .)"
 rpc() { "$REPO/scripts/assistant-night-job.sh" "$OWNER" rpc "$@"; }
 if rpc cron.list '{}' | jq -e --argjson d "$job" '.payload.jobs[] | select(.declarationKey == $d.declarationKey)
      | select(.schedule == $d.schedule and .payload.message == $d.payload.message and .sessionTarget == $d.sessionTarget
