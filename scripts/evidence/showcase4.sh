@@ -252,9 +252,9 @@ state)
     grep -q maas-default-gateway-openshift-default <<<"$pol"; check $? "policy allows the model"
     run "openshell sandbox provider list marcus --workspace $NS </dev/null" | awk 'NR > 1 {print $1}' | grep -qx agent-identity
     check $? "provider agent-identity attached"
-    out=$(run "openshell sandbox exec marcus --workspace $NS --no-tty -- node --input-type=module -e \"\$IDENTITY_PROBE\" </dev/null" 2>/dev/null || true)
+    if out=$(run "openshell sandbox exec marcus --workspace $NS --no-tty -- node --input-type=module -e \"\$IDENTITY_PROBE\" </dev/null" 2>/dev/null); then prc=0; else prc=$?; fi
     echo "$out" | sed 's/^/    /'
-    case "$out" in *"HTTP 200"*) ok "a read-only tool call works (list_messages via the gateway)" ;; *) bad "read-only tool call" "${out:-no answer}" ;; esac
+    check "$prc" "a read-only tool call works (list_messages via the gateway)" "${out:-no answer}"   # probe exits 0 only on HTTP 200 without isError
     mem=$(run "openshell sandbox exec marcus --workspace $NS --no-tty -- sh -c 'cd /sandbox/.openclaw/workspace && ls -d MEMORY.md DREAMS.md memory 2>/dev/null' </dev/null" || true)
     check "$([ -z "$mem" ] && echo 0 || echo 1)" "no long-term memory in the workspace" "$(echo $mem)"
     run "scripts/assistant-night-job.sh marcus rpc cron.list '{}'" | jq -e '.payload.jobs[] | select(.declarationKey == "parasol:night-mail-check")' >/dev/null 2>&1

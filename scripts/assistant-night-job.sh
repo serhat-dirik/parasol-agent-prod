@@ -28,10 +28,11 @@ if [ $FREE = 1 ]; then
 else
   . "$(dirname "$0")/openshell-cli.sh"
   case "$CMD" in run|forget) sandbox_up "$OWNER" >&2 || exit 1 ;; esac   # rpc and last only read: never start it
-  rpc() {
-    osh sandbox exec "$OWNER" --workspace "$WS" --no-tty -- curl -sS -m 60 -X POST \
-      http://127.0.0.1:18789/api/v1/admin/rpc "${HDRS[@]}" -d "$(body "$1" "${2:-}")" \
-      | grep -vE '^[0-9][0-9T:.Z-]+ +(WARN|ERROR|INFO|DEBUG) openshell:' || true
+  rpc() {   # keep the exec's exit status (a failed exec must not look like an empty answer); strip the CLI's own log lines
+    local out
+    out="$(osh sandbox exec "$OWNER" --workspace "$WS" --no-tty -- curl -sS -m 60 -X POST \
+      http://127.0.0.1:18789/api/v1/admin/rpc "${HDRS[@]}" -d "$(body "$1" "${2:-}")")" || return $?
+    printf '%s\n' "$out" | grep -vE '^[0-9][0-9T:.Z-]+ +(WARN|ERROR|INFO|DEBUG) openshell:' || true
   }
 fi
 job_id() { rpc cron.list '{}' | jq -r '.payload.jobs[] | select(.declarationKey == "parasol:night-mail-check") | .id'; }
