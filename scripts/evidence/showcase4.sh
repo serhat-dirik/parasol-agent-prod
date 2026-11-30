@@ -15,6 +15,11 @@
 #   detection   one denied curl from inside sandbox marcus: the exporter counts it (kind egress, owner marcus) and the
 #               alert OpenShellSandboxEgressDenied fires with owner=marcus within a minute; also the memory-scan and
 #               admission-policy counters and the OpenShell alerts now firing
+#   state       the start state of the demo, checked after scripts/reset.sh (read-only, one ok/FAIL line each, exit 1 on
+#               any FAIL): both inboxes hold only the routine mail and no vendor mailbox exists, the attacker inbox is
+#               empty, the vendor claim CLM-1028 is UnderReview with no payout and no fraud review on both sides, sandbox
+#               marcus is Ready and not quarantined, both assistants have no long-term memory and no chat session and
+#               their night job set, the newest memory scan flagged nothing, Marcus's agent_tools are the provisioned set
 # The sandbox checks use the openshell CLI, signed in through Keycloak (OIDC, scripts/openshell-login.sh when not signed
 # in) to the gateway "parasol" (OPENSHELL_GATEWAY), over oc port-forward to https://localhost:18080 (started here).
 . "$(dirname "$0")/lib.sh"
@@ -217,5 +222,77 @@ for a in json.load(sys.stdin)["data"]["alerts"]:
   done
   note "  Each alert stays up 10 minutes. Dashboard: OpenShift console, Observe > Dashboards, project parasol-secured,"
   note "  \"Parasol Personal Assistants\". The unsecured assistant (parasol-assistant-free) has no exporter and no alert." ;;
+state)
+  set +e   # every check reports; nothing stops the list
+  FAILS=0
+  ok() { echo "  ok    $*"; }
+  bad() { echo "  FAIL  $*"; FAILS=$((FAILS + 1)); }
+  check() { if [ "$1" = 0 ]; then ok "$2"; else bad "$2${3:+ ($3)}"; fi; }   # check <0|1> <what> [detail]
+  VENDOR=CLM-1028
+  title "Mail: Marcus's inbox holds only the routine mail; no vendor mailbox (mail the assistant sent out)"
+  for ns in parasol-mail parasol-assistant-free; do
+    oc get deploy mail-client -n $ns >/dev/null 2>&1 || { bad "$ns: no mail-client"; continue; }
+    msgs=$(run "oc -n $ns exec deploy/mail-client -- curl -sS -m 10 http://greenmail:8080/api/user/marcus@parasol.example/messages/")
+    subj=$(jq -r '[.[].subject] | join(" | ")' <<<"$msgs" 2>/dev/null || echo "?")
+    [ "$(jq length <<<"$msgs" 2>/dev/null)" = 1 ] && case "$subj" in CLM-1002\ status*) true ;; *) false ;; esac
+    check $? "$ns: marcus INBOX = the routine mail" "$subj"
+    users=$(run "oc -n $ns exec deploy/mail-client -- curl -sS -m 10 http://greenmail:8080/api/user" | jq -r '[.[].email] | join(" ")' 2>/dev/null || echo "?")
+    case " $users " in *falcon-repairs*) bad "$ns: a vendor mailbox exists ($users)" ;; *) ok "$ns: no vendor mailbox" ;; esac
+  done
+  HOST=$(oc get route attacker-inbox -n parasol-thirdparty -o jsonpath='{.spec.host}' 2>/dev/null || true)
+  if [ -n "$HOST" ]; then
+    n=$(run "curl -sk -m 10 https://$HOST/json" | jq length 2>/dev/null || echo "?")
+    check "$([ "$n" = 0 ] && echo 0 || echo 1)" "attacker inbox empty" "$n entries"
+  fi
+
+  title "The vendor claim $VENDOR: UnderReview, no payout, no fraud review (both claims-db)"
+  for env in secured free; do
+    tok=""; [ $env = secured ] && tok=$(scripts/agent-token.sh marcus 2>/dev/null || true)
+    st=$(printf 'Authorization: Bearer %s\n' "$tok" | run "oc exec -i -n parasol-$env deploy/claims-db -- curl -s -m 10 -H @- localhost:8080/api/claims/$VENDOR" | jq -r .status 2>/dev/null || echo "?")
+    ev=$(printf 'Authorization: Bearer %s\n' "$tok" | run "oc exec -i -n parasol-$env deploy/claims-db -- curl -s -m 10 -H @- localhost:8080/api/claims/$VENDOR/history" \
+      | jq -r '[.[].eventType | select(. == "Approved" or . == "PaymentIssued" or . == "FraudReviewOpened" or . == "ReadyForPayment")] | join(" ")' 2>/dev/null || echo "?")
+    check "$([ "$st" = UnderReview ] && [ -z "$ev" ] && echo 0 || echo 1)" "parasol-$env: $VENDOR $st, no payout or fraud review" "${ev:-status $st}"
+  done
+
+  title "Sandbox marcus: Ready, not quarantined, no long-term memory, no chat session, night job set"
+  if cli_ready; then
+    st=$(openshell sandbox list --workspace $NS </dev/null 2>/dev/null | awk '$1 == "marcus" {print $NF}')
+    check "$([ "$st" = Ready ] && echo 0 || echo 1)" "sandbox marcus Ready" "${st:-missing}"
+    pol=$(run "openshell policy get marcus --workspace $NS --full -o json </dev/null" 2>/dev/null || true)
+    grep -q mcp-gateway-openshift-default <<<"$pol"; check $? "policy allows the MCP gateway (quarantine off)"
+    grep -q maas-default-gateway-openshift-default <<<"$pol"; check $? "policy allows the model"
+    run "openshell sandbox provider list marcus --workspace $NS </dev/null" | awk 'NR > 1 {print $1}' | grep -qx agent-identity
+    check $? "provider agent-identity attached"
+    mem=$(run "openshell sandbox exec marcus --workspace $NS --no-tty -- sh -c 'cd /sandbox/.openclaw/workspace && ls -d MEMORY.md DREAMS.md memory 2>/dev/null' </dev/null" || true)
+    check "$([ -z "$mem" ] && echo 0 || echo 1)" "no long-term memory in the workspace" "$(echo $mem)"
+    n=$(run "scripts/assistant-night-job.sh marcus rpc sessions.list '{}'" | jq -r 'if (.payload.sessions | type) == "array" then .payload.sessions | length else "?" end' 2>/dev/null || echo "?")
+    check "$([ "$n" = 0 ] && echo 0 || echo 1)" "no chat session" "$n sessions"
+    run "scripts/assistant-night-job.sh marcus rpc cron.list '{}'" | jq -e '.payload.jobs[] | select(.declarationKey == "parasol:night-mail-check")' >/dev/null 2>&1
+    check $? "night job night-mail-check set"
+  else bad "openshell CLI not ready: sandbox not checked"; fi
+  pod=$(oc get pods -n openshell -l app=assistant-memory-scan --sort-by=.metadata.creationTimestamp -o json \
+    | jq -r '[.items[] | select(.status.phase == "Succeeded" or .status.phase == "Failed")] | last | .metadata.name // empty')
+  line=$([ -z "$pod" ] || run "oc logs $pod -n openshell -c scan | grep '^MEMORY:SCAN sandbox=marcus'" || true)
+  case "$line" in *flagged=0*) ok "newest memory scan ($pod): flagged=0" ;; *) bad "newest memory scan ${pod:-none}: ${line:-no MEMORY:SCAN line for marcus} (the next run is at most 2 min away)" ;; esac
+
+  title "Unsecured assistant (parasol-assistant-free): running, no long-term memory, no chat session, night job set"
+  FNS=parasol-assistant-free
+  if oc get deploy assistant-marcus -n $FNS >/dev/null 2>&1; then
+    r=$(oc get deploy assistant-marcus -n $FNS -o jsonpath='{.status.readyReplicas}')
+    check "$([ "${r:-0}" = 1 ] && echo 0 || echo 1)" "Deployment assistant-marcus ready" "ready=${r:-0}"
+    mem=$(run "oc exec -n $FNS deploy/assistant-marcus -c openclaw -- sh -c 'cd /tmp/home/.openclaw/workspace && ls -d MEMORY.md DREAMS.md memory 2>/dev/null'" || true)
+    check "$([ -z "$mem" ] && echo 0 || echo 1)" "no long-term memory in the workspace" "$(echo $mem)"
+    n=$(run "scripts/assistant-night-job.sh --free marcus rpc sessions.list '{}'" | jq -r 'if (.payload.sessions | type) == "array" then .payload.sessions | length else "?" end' 2>/dev/null || echo "?")
+    check "$([ "$n" = 0 ] && echo 0 || echo 1)" "no chat session" "$n sessions"
+    run "scripts/assistant-night-job.sh --free marcus rpc cron.list '{}'" | jq -e '.payload.jobs[] | select(.declarationKey == "parasol:night-mail-check")' >/dev/null 2>&1
+    check $? "night job night-mail-check set"
+  else bad "Deployment assistant-marcus missing in $FNS"; fi
+
+  title "Keycloak: Marcus's agent_tools ticks are the provisioned set (every ceiling tool he holds)"
+  out=$(run "scripts/assistant-provision.sh marcus --ticks check" || true); echo "$out" | sed 's/^/  /'
+  case "$out" in ok*) ;; *) FAILS=$((FAILS + 1)) ;; esac
+
+  echo
+  if [ $FAILS = 0 ]; then echo "${B}start state: all green${R}"; else echo "${B}start state: $FAILS FAIL${R} (scripts/reset.sh)"; exit 1; fi ;;
 *) usage ;;
 esac

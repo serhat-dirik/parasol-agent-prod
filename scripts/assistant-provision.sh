@@ -28,8 +28,10 @@
 # Needs scripts/agent-clients.sh (identity providers, ceiling, user profile, openshell-provisioner),
 # scripts/portal-users.sh (realm admin), the Keycloak image with the mapper (scripts/keycloak-agent-image.sh) and the
 # openshell CLI 0.1.7 on PATH. Nothing secret is created or printed.
+# assistant-provision.sh <owner> --ticks check|reset : only the owner's agent_tools ticks against the provisioned set
+# (every ceiling tool the owner holds): print them, or put them back (scripts/reset.sh); nothing else is touched.
 set -euo pipefail
-OWNER="${1:?usage: $0 <owner username>}"
+OWNER="${1:?usage: $0 <owner username> [--ticks check|reset]}"
 case "$OWNER" in *[!a-z0-9.-]*) echo "owner must be a lowercase username (a-z 0-9 . -)"; exit 2;; esac
 case "$OWNER" in *[!a-z0-9-]*|*--*|-*|*-) echo "owner $OWNER cannot name a sandbox (a-z 0-9 single -)"; exit 2;; esac
 CLIENT="agent-$OWNER"
@@ -58,6 +60,31 @@ cuuid() { kc -G "$API/clients" --data-urlencode "clientId=$1" | jq -r '.[0].id /
 OID="$(kc -G "$API/users" --data-urlencode "username=$OWNER" --data-urlencode exact=true | jq -r '.[0].id // empty')"
 [ -n "$OID" ] || { echo "user $OWNER not found in realm parasol"; exit 1; }
 kc -o /dev/null -w '%{http_code}' "$API/roles/agent-ceiling" | grep -q 200 || { echo "role agent-ceiling missing: run scripts/agent-clients.sh"; exit 1; }
+# the provisioned ticks: every ceiling tool the owner holds (JSON array of tool names)
+held_tools() {
+  kc "$API/roles/agent-ceiling/composites" | jq -r '.[] | select(.clientRole and (.name|startswith("tool:"))) | "\(.containerId) \(.name)"' \
+    | while read -r c r; do
+        kc "$API/users/$OID/role-mappings/clients/$c/composite" | jq -r --arg r "$r" '.[] | select(.name==$r) | .name | ltrimstr("tool:")'
+      done | jq -R . | jq -s -c 'unique'
+}
+ticks() { kc "$API/users/$OID" | jq -c '.attributes.agent_tools // [] | unique'; }
+set_ticks() {
+  local held; held="$(held_tools)"
+  kc "$API/users/$OID" | jq -c --argjson t "$held" '.attributes = ((.attributes // {}) + {agent_tools:$t})' \
+    | kc -X PUT "$API/users/$OID" -d @- -o /dev/null -w "$OWNER agent_tools = $(jq -r 'join(" ")' <<<"$held") http=%{http_code}\n"
+}
+case "${2:-}" in
+--ticks)
+  case "${3:-}" in
+  reset) set_ticks; exit 0 ;;
+  check) held="$(held_tools)" now="$(ticks)"
+         if [ "$held" = "$now" ]; then echo "ok   $OWNER agent_tools = provisioned set ($(jq -r 'join(" ")' <<<"$now"))"; exit 0; fi
+         echo "FAIL $OWNER agent_tools $(jq -r 'join(" ")' <<<"$now"), provisioned set $(jq -r 'join(" ")' <<<"$held")"; exit 1 ;;
+  *) echo "usage: $0 <owner> --ticks check|reset"; exit 2 ;;
+  esac ;;
+"") ;;
+*) echo "usage: $0 <owner username> [--ticks check|reset]"; exit 2 ;;
+esac
 
 # --- client agent-<owner> ---
 JSON="$(jq -nc --arg cid "$CLIENT" --arg o "$OWNER" --arg sub "$SPIFFE_ID" '{
@@ -130,12 +157,7 @@ kc -X POST "$API/users/$OID/role-mappings/clients/$ACC" -d "$AR" -o /dev/null -w
 # --- the owner's initial ticks, only when the assistant is created: every ceiling tool the owner holds (a re-run never
 #     re-ticks what the owner unticked) ---
 if [ "$NEW" = 1 ]; then
-  HELD="$(kc "$API/roles/agent-ceiling/composites" | jq -r '.[] | select(.clientRole and (.name|startswith("tool:"))) | "\(.containerId) \(.name)"' \
-    | while read -r c r; do
-        kc "$API/users/$OID/role-mappings/clients/$c/composite" | jq -r --arg r "$r" '.[] | select(.name==$r) | .name | ltrimstr("tool:")'
-      done | jq -R . | jq -s -c 'unique')"
-  kc "$API/users/$OID" | jq -c --argjson t "$HELD" '.attributes = ((.attributes // {}) + {agent_tools:$t})' \
-    | kc -X PUT "$API/users/$OID" -d @- -o /dev/null -w "$OWNER agent_tools = $(jq -r 'join(" ")' <<<"$HELD") http=%{http_code}\n"
+  set_ticks
 else
   echo "$OWNER agent_tools kept: $(kc "$API/users/$OID" | jq -r '.attributes.agent_tools // [] | join(" ")')"
 fi
