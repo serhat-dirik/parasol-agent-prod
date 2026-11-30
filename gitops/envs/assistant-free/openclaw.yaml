@@ -3,8 +3,7 @@
 # tells OpenClaw "this is marcus" for every browser that has the URL. Its tools are the unauthenticated claims-db of
 # parasol-free and its own mail server (mail.yaml). The key Secret assistant-model (ASSISTANT_ENDPOINT, ASSISTANT_KEY,
 # ASSISTANT_MODEL) is created by bootstrap.sh. openclaw.json trusts any private address as the proxy (the router, and
-# any pod), and differs from the secured file in two model settings: tools.toolSearch off and reasoning on (fewer tool
-# calls per turn; gpt-oss on the upstream endpoint sometimes returns a tool call as text).
+# any pod).
 # State (sessions, paired browsers, memory) lives in the container and starts fresh with every pod: OpenClaw refuses a
 # state directory below a group-writable directory without the sticky bit, which is what a volume's root is under
 # restricted-v2 (fsGroup), and only root could change that.
