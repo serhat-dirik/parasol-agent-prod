@@ -1,0 +1,28 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: env-mail
+  namespace: openshift-gitops
+  annotations:
+    argocd.argoproj.io/sync-wave: "6"
+spec:
+  project: parasol
+  destination: {server: https://kubernetes.default.svc, namespace: parasol-mail}
+  source:
+    repoURL: ${REPO_URL}
+    targetRevision: ${REPO_REVISION}
+    path: gitops/envs/mail
+    kustomize:
+      patches:
+        - target: {kind: ConfigMap, name: mail-config}
+          patch: |-
+            # Keycloak by its in-cluster Service (transport only; tokens keep the public issuer below)
+            - op: replace
+              path: /data/tokenUrl
+              value: ${KEYCLOAK_INTERNAL_URL}/realms/parasol/protocol/openid-connect/token
+            - op: replace
+              path: /data/issuer
+              value: https://sso.apps.${CLUSTER_DOMAIN}/realms/parasol
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+    syncOptions: [CreateNamespace=true]

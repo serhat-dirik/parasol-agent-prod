@@ -20,3 +20,4 @@ resources:
   - env-secured.yaml
   - env-thirdparty.yaml
   - env-secured-tools.yaml
+  - env-mail.yaml

@@ -1,0 +1,21 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# Showcase 4, the mail side: the lab mail server (GreenMail, domains parasol.example and falcon-repairs.example),
+# Marcus's webmail (Roundcube) and the parasol-mail MCP server behind the MCP gateway. Mailboxes live in memory.
+# Secret mail-users (webmail logins) is created by scripts/mail-users.sh, never in Git.
+namespace: parasol-mail
+resources:
+  - namespace.yaml
+  - networkpolicy.yaml
+  - greenmail.yaml
+  - roundcube.yaml
+  - parasol-mail.yaml
+  - terminal-rbac.yaml
+configMapGenerator:
+  - name: mail-config
+    literals:
+      # set by the env-mail Application from bootstrap's KEYCLOAK_INTERNAL_URL and CLUSTER_DOMAIN
+      - tokenUrl=https://keycloak.keycloak.svc:8443/realms/parasol/protocol/openid-connect/token
+      - issuer=https://sso.apps.CLUSTER_DOMAIN/realms/parasol
+generatorOptions:
+  disableNameSuffixHash: true

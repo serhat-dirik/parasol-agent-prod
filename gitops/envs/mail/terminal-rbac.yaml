@@ -1,0 +1,12 @@
+# The Showroom Terminal (scripts/assistant-mail.sh): read the mail namespace and `oc exec` into mail-client.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: showroom-terminal-view}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: parasol-showroom-presenter}
+subjects: [{kind: ServiceAccount, name: showroom-terminal, namespace: parasol-showroom}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: showroom-terminal-exec}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: parasol-showroom-presenter-exec}
+subjects: [{kind: ServiceAccount, name: showroom-terminal, namespace: parasol-showroom}]

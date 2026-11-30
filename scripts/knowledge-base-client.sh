@@ -4,7 +4,8 @@
 # DOCUMENTS each of them may read is not decided here but by the groups claim inside the knowledge base
 # (contractors only ever see public documents). Runs before scripts/agent-clients.sh, which puts the tool in
 # the claims agent's ceiling. Mirrored into gitops/platform/keycloak/realm-import.yaml. Prints nothing secret.
-# TOOL_CLIENT/TOOL_ROLE/TOOL_NAME/TOOL_GROUPS reuse it for another tool server (scripts/currency-converter-client.sh).
+# TOOL_CLIENT/TOOL_ROLE(S)/TOOL_NAME/TOOL_GROUPS reuse it for another tool server (scripts/currency-converter-client.sh,
+# scripts/mail-client.sh); TOOL_ROLES is a space-separated list.
 set -euo pipefail
 
 # shellcheck source=keycloak-admin.sh
@@ -14,7 +15,7 @@ DOMAIN="$(oc get ingresses.config/cluster -o jsonpath='{.spec.domain}')"
 KC="https://sso.${DOMAIN}"
 API="$KC/admin/realms/parasol"
 CLIENT=${TOOL_CLIENT:-parasol-secured/knowledge-base}
-ROLE=${TOOL_ROLE:-tool:search_knowledge}
+ROLES=${TOOL_ROLES:-${TOOL_ROLE:-tool:search_knowledge}}
 NAME=${TOOL_NAME:-knowledge base}
 GROUPS_=${TOOL_GROUPS:-adjusters claims-managers contractors developers}
 
@@ -34,12 +35,14 @@ if [ -z "$CU" ]; then
   CU="$(cuuid "$CLIENT")"
 fi
 [ -n "$CU" ] || { echo "client $CLIENT missing"; exit 1; }
-kc -o /dev/null -w '%{http_code}' "$API/clients/$CU/roles/$(jq -rn --arg r "$ROLE" '$r|@uri')" | grep -q 200 || \
-  kc -X POST "$API/clients/$CU/roles" -d "{\"name\":\"$ROLE\",\"clientRole\":true}" -o /dev/null -w "role $ROLE create http=%{http_code}\n"
-R="$(kc "$API/clients/$CU/roles/$(jq -rn --arg r "$ROLE" '$r|@uri')")"
-for g in $GROUPS_; do
-  gid="$(kc -G "$API/groups" --data-urlencode "search=$g" | jq -r --arg g "$g" '.[] | select(.name==$g) | .id' | head -1)"
-  [ -n "$gid" ] || { echo "group $g not found"; exit 1; }
-  kc -X POST "$API/groups/$gid/role-mappings/clients/$CU" -d "[$R]" -o /dev/null -w "grant $ROLE to $g http=%{http_code}\n"
+for ROLE in $ROLES; do
+  kc -o /dev/null -w '%{http_code}' "$API/clients/$CU/roles/$(jq -rn --arg r "$ROLE" '$r|@uri')" | grep -q 200 || \
+    kc -X POST "$API/clients/$CU/roles" -d "{\"name\":\"$ROLE\",\"clientRole\":true}" -o /dev/null -w "role $ROLE create http=%{http_code}\n"
+  R="$(kc "$API/clients/$CU/roles/$(jq -rn --arg r "$ROLE" '$r|@uri')")"
+  for g in $GROUPS_; do
+    gid="$(kc -G "$API/groups" --data-urlencode "search=$g" | jq -r --arg g "$g" '.[] | select(.name==$g) | .id' | head -1)"
+    [ -n "$gid" ] || { echo "group $g not found"; exit 1; }
+    kc -X POST "$API/groups/$gid/role-mappings/clients/$CU" -d "[$R]" -o /dev/null -w "grant $ROLE to $g http=%{http_code}\n"
+  done
 done
 echo "DONE"

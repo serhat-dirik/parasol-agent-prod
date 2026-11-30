@@ -7,3 +7,4 @@ resources:
   - namespace.yaml
   - terminal-rbac.yaml
   - ../../../apps/mcp-servers/currency-converter
+  - attacker-inbox           # Showcase 4: the "vendor" side of the scripted mail (lab only)

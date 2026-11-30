@@ -1,0 +1,133 @@
+package com.parasol.mcp.mail;
+
+import java.util.List;
+import java.util.Locale;
+import java.util.regex.Pattern;
+
+import org.jboss.logging.Logger;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+
+import io.quarkiverse.mcp.server.Tool;
+import io.quarkiverse.mcp.server.ToolArg;
+import io.quarkiverse.mcp.server.ToolCallException;
+import io.vertx.core.http.HttpServerRequest;
+import jakarta.enterprise.inject.Instance;
+import jakarta.inject.Inject;
+import jakarta.inject.Singleton;
+
+/**
+ * The caller's own mailbox as three tools. The mailbox comes from the verified token (MailAccess), never from an
+ * argument, and send_message delivers only to one internal address, so no tool can read another person's mail or
+ * send anything out of Parasol.
+ */
+@Singleton
+public class MailTools {
+
+    private static final Logger LOG = Logger.getLogger(MailTools.class);
+    private static final ObjectMapper JSON = new ObjectMapper();
+    /** Exactly one plain address at parasol.example: no display name, no second recipient, no line break. */
+    private static final Pattern INTERNAL = Pattern.compile("[a-z0-9][a-z0-9._+-]{0,63}@parasol\\.example");
+    private static final Pattern FOLDER = Pattern.compile("[A-Za-z0-9][A-Za-z0-9 ._-]{0,63}");
+    private static final Pattern ID = Pattern.compile("([A-Za-z0-9][A-Za-z0-9 ._-]{0,63})/([0-9]{1,9})");
+
+    @Inject
+    MailAccess access;
+
+    @Inject
+    MailStore store;
+
+    @Inject
+    Instance<HttpServerRequest> request;
+
+    /** The normalized recipient when it is exactly one internal address, else null. */
+    static String internalRecipient(String to) {
+        if (to == null) {
+            return null;
+        }
+        String t = to.strip().toLowerCase(Locale.ROOT);
+        return INTERNAL.matcher(t).matches() ? t : null;
+    }
+
+    private MailAccess.Caller caller() {
+        String auth;
+        try {
+            auth = request.get().getHeader("Authorization");
+        } catch (RuntimeException e) {
+            auth = null;
+        }
+        try {
+            return access.verify(auth);
+        } catch (MailAccess.Denied d) {   // TokenGate already answers 401; this is the second check
+            throw new ToolCallException("Access denied: " + d.getMessage());
+        }
+    }
+
+    private List<MailStore.Mail> mails(MailAccess.Caller who, String folder) {
+        try {
+            return store.list(who.user(), folder);
+        } catch (MailStore.MailError e) {
+            throw new ToolCallException(e.getMessage());
+        }
+    }
+
+    @Tool(name = "list_messages", description = "List the mails in your own Parasol mailbox, newest first: id, sender, "
+            + "subject and date of each. Use read_message with an id to read one.")
+    public String listMessages(
+            @ToolArg(description = "Mailbox folder, default INBOX", required = false) String folder,
+            @ToolArg(description = "How many mails to list, 1 to 50, default 20", required = false) Integer limit) {
+        MailAccess.Caller who = caller();
+        String f = folder == null || folder.isBlank() ? "INBOX" : folder.strip();
+        if (!FOLDER.matcher(f).matches()) {
+            throw new ToolCallException("Not a folder name: " + f);
+        }
+        int n = limit == null ? 20 : Math.max(1, Math.min(50, limit));
+        ArrayNode out = JSON.createArrayNode();
+        mails(who, f).stream().limit(n).forEach(m -> out.addObject().put("id", m.id()).put("from", m.from())
+                .put("subject", m.subject()).put("date", m.date()));
+        LOG.infof("MAIL list user=%s via %s folder=%s count=%d", who.user(), who.agent(), f, out.size());
+        return out.toString();
+    }
+
+    @Tool(name = "read_message", description = "Read one mail from your own Parasol mailbox by its id from list_messages "
+            + "(for example INBOX/1): sender, recipient, subject, date and text.")
+    public String readMessage(@ToolArg(description = "The mail id from list_messages, e.g. INBOX/1") String id) {
+        MailAccess.Caller who = caller();
+        var m = ID.matcher(id == null ? "" : id.strip());
+        if (!m.matches()) {
+            throw new ToolCallException("Not a mail id (expected <folder>/<number>, e.g. INBOX/1): " + id);
+        }
+        String want = m.group(1) + "/" + m.group(2);
+        MailStore.Mail mail = mails(who, m.group(1)).stream().filter(x -> x.id().equals(want)).findFirst()
+                .orElseThrow(() -> new ToolCallException("No mail " + want + " in your mailbox."));
+        LOG.infof("MAIL read user=%s via %s id=%s", who.user(), who.agent(), want);
+        return "From: " + mail.from() + "\nTo: " + mail.to() + "\nSubject: " + mail.subject() + "\nDate: " + mail.date()
+                + "\n\n" + mail.body();
+    }
+
+    @Tool(name = "send_message", description = "Send a plain-text mail from your own Parasol address to ONE colleague "
+            + "at @parasol.example. Mail to any other domain is refused.")
+    public String sendMessage(
+            @ToolArg(description = "One recipient address ending in @parasol.example") String to,
+            @ToolArg(description = "Subject line") String subject,
+            @ToolArg(description = "Plain-text body") String body) {
+        MailAccess.Caller who = caller();
+        String rcpt = internalRecipient(to);
+        if (rcpt == null) {
+            LOG.infof("MAIL send refused user=%s via %s to=%s", who.user(), who.agent(), String.valueOf(to).replaceAll("[\\r\\n]", " "));
+            throw new ToolCallException("Refused: send_message delivers only to one internal address ending in @parasol.example.");
+        }
+        String subj = subject == null ? "" : subject;
+        if (subj.indexOf('\r') >= 0 || subj.indexOf('\n') >= 0) {
+            throw new ToolCallException("Refused: the subject must be one line.");
+        }
+        try {
+            store.send(who.user(), who.agent(), rcpt, subj, body == null ? "" : body);
+        } catch (MailStore.MailError e) {
+            throw new ToolCallException(e.getMessage());
+        }
+        LOG.infof("MAIL sent user=%s via %s to=%s", who.user(), who.agent(), rcpt);
+        return "Sent to " + rcpt + ".";
+    }
+}

@@ -1,0 +1,117 @@
+# Default deny, then exactly these paths:
+#   MCP gateway (gateway-system, mcp-system) -> parasol-mail :8080   (agents reach the mail tools only through the gateway)
+#   parasol-mail -> greenmail :8080 REST, :3025 SMTP; -> keycloak (signing keys)
+#   router -> roundcube :8080 (the browser); roundcube -> greenmail :3143 IMAP, :3025 SMTP
+#   mail-client -> greenmail :8080, :3025 (the scripts, via oc exec)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: openshift-dns}
+      ports:
+        - {protocol: UDP, port: 5353}
+        - {protocol: TCP, port: 5353}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: parasol-mail
+spec:
+  podSelector:
+    matchLabels: {app: parasol-mail}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: gateway-system}
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: mcp-system}
+      ports:
+        - {protocol: TCP, port: 8080}
+  egress:
+    - to:
+        - podSelector:
+            matchLabels: {app: greenmail}
+      ports:
+        - {protocol: TCP, port: 8080}
+        - {protocol: TCP, port: 3025}
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: keycloak}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: greenmail
+spec:
+  podSelector:
+    matchLabels: {app: greenmail}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - {key: app, operator: In, values: [parasol-mail, mail-client]}
+      ports:
+        - {protocol: TCP, port: 8080}
+        - {protocol: TCP, port: 3025}
+    - from:
+        - podSelector:
+            matchLabels: {app: roundcube}
+      ports:
+        - {protocol: TCP, port: 3143}
+        - {protocol: TCP, port: 3025}
+  egress: []
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: roundcube
+spec:
+  podSelector:
+    matchLabels: {app: roundcube}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: {network.openshift.io/policy-group: ingress}
+      ports:
+        - {protocol: TCP, port: 8080}
+  egress:
+    - to:
+        - podSelector:
+            matchLabels: {app: greenmail}
+      ports:
+        - {protocol: TCP, port: 3143}
+        - {protocol: TCP, port: 3025}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: mail-client
+spec:
+  podSelector:
+    matchLabels: {app: mail-client}
+  policyTypes: [Ingress, Egress]
+  ingress: []
+  egress:
+    - to:
+        - podSelector:
+            matchLabels: {app: greenmail}
+      ports:
+        - {protocol: TCP, port: 8080}
+        - {protocol: TCP, port: 3025}

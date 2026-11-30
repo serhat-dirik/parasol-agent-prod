@@ -1,0 +1,82 @@
+# Marcus's inbox in the browser (Roundcube webmail, the -nonroot image under restricted-v2). Sign-in: the full address
+# (marcus@parasol.example) and the password from Secret mail-users (scripts/mail-users.sh). The nonroot image listens
+# on 8000; these two files move it to 8080.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: roundcube-apache
+data:
+  ports.conf: |
+    Listen 8080
+  000-default.conf: |
+    <VirtualHost *:8080>
+      ServerAdmin webmaster@localhost
+      DocumentRoot /var/www/html/public_html
+      ErrorLog ${APACHE_LOG_DIR}/error.log
+      CustomLog ${APACHE_LOG_DIR}/access.log combined
+    </VirtualHost>
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: roundcube
+  labels: {app: roundcube}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: roundcube}}
+  template:
+    metadata:
+      labels: {app: roundcube}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: roundcube
+          image: docker.io/roundcube/roundcubemail:1.7.7-apache-nonroot@sha256:c3cf002ddbc0a633bfab305ab4ea14f1d3f6d1ad7bbe37febb55dcd33edf1701
+          env:
+            - {name: ROUNDCUBEMAIL_DEFAULT_HOST, value: greenmail.parasol-mail.svc}
+            - {name: ROUNDCUBEMAIL_DEFAULT_PORT, value: "3143"}
+            - {name: ROUNDCUBEMAIL_SMTP_SERVER, value: greenmail.parasol-mail.svc}
+            - {name: ROUNDCUBEMAIL_SMTP_PORT, value: "3025"}
+          ports:
+            - {name: http, containerPort: 8080}
+          readinessProbe:
+            httpGet: {path: /, port: http}
+            periodSeconds: 10
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 512Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+            runAsNonRoot: true
+            seccompProfile: {type: RuntimeDefault}
+          volumeMounts:
+            - {name: apache, mountPath: /etc/apache2/ports.conf, subPath: ports.conf}
+            - {name: apache, mountPath: /etc/apache2/sites-enabled/000-default.conf, subPath: 000-default.conf}
+            - {name: docroot, mountPath: /var/www/html}
+            - {name: db, mountPath: /var/roundcube/db}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - {name: apache, configMap: {name: roundcube-apache}}
+        - {name: docroot, emptyDir: {}}
+        - {name: db, emptyDir: {}}
+        - {name: tmp, emptyDir: {}}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: roundcube
+  labels: {app: roundcube}
+spec:
+  selector: {app: roundcube}
+  ports:
+    - {name: http, port: 8080, targetPort: http}
+---
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: roundcube
+spec:
+  to: {kind: Service, name: roundcube}
+  port: {targetPort: http}
+  tls: {termination: edge, insecureEdgeTerminationPolicy: Redirect}

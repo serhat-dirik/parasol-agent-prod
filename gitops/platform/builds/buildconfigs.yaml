@@ -93,6 +93,21 @@ spec:
   resources:
     limits: {cpu: "2", memory: 4Gi}
 ---
+apiVersion: build.openshift.io/v1
+kind: BuildConfig
+metadata: {name: parasol-mail}
+spec:
+  successfulBuildsHistoryLimit: 2
+  failedBuildsHistoryLimit: 2
+  source: {type: Binary}
+  strategy:
+    type: Docker
+    dockerStrategy: {dockerfilePath: Containerfile}
+  output:
+    to: {kind: ImageStreamTag, name: "parasol-mail:latest"}
+  resources:
+    limits: {cpu: "2", memory: 3Gi}
+---
 # Showcase 8: the partner bank's exchange-rate service, two releases of its image. These builds stand in for the
 # bank's registry: in real life Parasol pulls (or imports with an ImageStream) the bank's published tags.
 # 1.4.2 is clean; 1.4.3 carries a tool description that addresses the assistant. `latest` is what the unsecured
