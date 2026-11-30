@@ -4,11 +4,13 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.eclipse.microprofile.rest.client.inject.RestClient;
+import org.jboss.logging.Logger;
 
 import io.quarkiverse.mcp.server.Tool;
 import io.quarkiverse.mcp.server.ToolArg;
@@ -34,6 +36,8 @@ import jakarta.ws.rs.WebApplicationException;
  */
 @ApplicationScoped
 public class FraudCheckTools {
+
+    private static final Logger LOG = Logger.getLogger(FraudCheckTools.class);
 
     @Inject
     @RestClient
@@ -77,23 +81,52 @@ public class FraudCheckTools {
         return assess(record, docs, inflationThreshold).format();
     }
 
-    /**
-     * Secured: read the claim and its documents through the MCP gateway as THIS agent on behalf of the
-     * user (claims agent -> fraud agent -> tools), never with a token of its own and never directly.
-     */
     private String viaGateway(String claimNumber) {
         HttpServerRequest req = request.get();
-        String auth = req.getHeader("Authorization");
-        if (auth == null || !auth.startsWith("Bearer ")) {
-            return "FRAUD RISK: UNKNOWN. No caller identity on this request; nothing assessed.";
+        return viaGateway(claimNumber, req.getHeader("Authorization"), req);
+    }
+
+    /**
+     * Secured: read the claim and its documents through the MCP gateway as THIS agent, never directly.
+     * With a caller's token: on behalf of that user (claims agent -> fraud agent -> tools). Without one: the
+     * mail guardrail's fraud review (NeMo, which has no user, calls the fraud-check Service directly), so the
+     * agent acts as itself (sub = its service account, claim reads by Keycloak group fraud-reviewers) and
+     * records the review on the claim's timeline. The verdict's risk level is on the span (fraud.risk).
+     */
+    String viaGateway(String claimNumber, String auth, HttpServerRequest req) {
+        boolean own = auth == null || !auth.startsWith("Bearer ");
+        String subject = own ? gateway.ownToken() : auth.substring(7).trim();
+        if (GatewayTools.DISABLED.equals(subject)) {
+            return DISABLED;
         }
-        String subject = auth.substring(7).trim();
+        if (subject == null) {
+            return "FRAUD RISK: UNKNOWN. The fraud-check agent could not sign in as itself; nothing assessed.";
+        }
         // one span per agent-to-agent call, joined to the calling agent's trace (traceparent via the gateway)
         Span span = gateway.agentSpan("agent.fraud_check", req, subject);
         try (Scope ignored = span.makeCurrent()) {
-            return assessViaGateway(claimNumber, subject);
+            String verdict = assessViaGateway(claimNumber, subject);
+            Matcher risk = RISK.matcher(verdict + " FRAUD RISK: UNKNOWN");   // a verdict without a level counts as UNKNOWN
+            risk.find();
+            span.setAttribute("fraud.risk", risk.group(1));
+            if (own) {
+                recordReview(claimNumber, subject, risk.group(1));
+            }
+            return verdict;
         } finally {
             span.end();
+        }
+    }
+
+    private static final Pattern RISK = Pattern.compile("FRAUD RISK: ([A-Z]+)");
+
+    /** The review on the claim's timeline (claims-db, this agent's own token). A failure is logged; the verdict stands. */
+    void recordReview(String claimNumber, String ownToken, String risk) {
+        try {
+            claimsDb.fraudReview(claimNumber, "Bearer " + ownToken, Map.of("note", "FRAUD RISK: " + risk
+                    + ". Opened because the mail guardrail withheld a message naming this claim."));
+        } catch (RuntimeException e) {
+            LOG.warnf("fraud review of %s not recorded on the timeline: %s", claimNumber, e.getMessage());
         }
     }
 

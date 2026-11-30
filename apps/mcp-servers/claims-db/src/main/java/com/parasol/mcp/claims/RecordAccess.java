@@ -36,7 +36,7 @@ import jakarta.inject.Inject;
 
 /**
  * Record-level access for the claims tools (secured): an adjuster reads only the claims assigned to
- * them; claims-managers read every claim. The caller is the user in the on-behalf-of token the agent
+ * them; claims-managers and fraud-reviewers (the fraud agent's own token) read every claim. The caller is the user in the on-behalf-of token the agent
  * presents through the MCP gateway (for a personal assistant's own token: its owner), verified here against Keycloak's signing keys (signature, issuer,
  * expiry, audience parasol-secured/claims-db): what the user types in the chat cannot widen it.
  * Off unless {@code claims.acl.enforce=true} (free keeps the unfiltered baseline).
@@ -53,6 +53,8 @@ public class RecordAccess {
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final Base64.Decoder B64 = Base64.getUrlDecoder();
     static final String MANAGERS = "claims-managers";
+    /** The fraud agent's own service account (no user): reads every claim, read-only by its ceiling. */
+    static final String FRAUD_REVIEWERS = "fraud-reviewers";
     static final String AUDIENCE = "parasol-secured/claims-db";
 
     /** The verified caller: user, display name (matches the claim's adjuster), groups, agent (azp). */
@@ -62,7 +64,7 @@ public class RecordAccess {
         }
 
         boolean mayRead(ClaimView c) {
-            return manager() || (name != null && name.equalsIgnoreCase(c.adjuster()));
+            return manager() || groups.contains(FRAUD_REVIEWERS) || (name != null && name.equalsIgnoreCase(c.adjuster()));
         }
     }
 

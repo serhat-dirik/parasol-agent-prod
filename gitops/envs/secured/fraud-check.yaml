@@ -71,7 +71,8 @@ spec:
     - {name: http, port: 8080, targetPort: http}
 ---
 # Layer 1 for the new agent: ingress ONLY from the MCP gateway data plane and the Gateway pods
-# (so it is reachable only through the gateway, like claims-db/policy-docs). Egress to claims-db
+# (so it is reachable only through the gateway, like claims-db/policy-docs), plus NeMo (parasol-nemo): its mail rail
+# opens a fraud review without a token, and fraud-check then acts as itself. Egress to claims-db
 # (its data source) and the OTel collector. DNS is covered by the shared allow-dns policy.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -89,6 +90,11 @@ spec:
             matchLabels: {kubernetes.io/metadata.name: mcp-system}
         - namespaceSelector:
             matchLabels: {kubernetes.io/metadata.name: openshift-ingress}
+    - from:
+        - podSelector:
+            matchLabels: {app: parasol-nemo}
+      ports:
+        - {protocol: TCP, port: 8080}
     - from:
         - namespaceSelector:
             matchLabels: {network.openshift.io/policy-group: monitoring}

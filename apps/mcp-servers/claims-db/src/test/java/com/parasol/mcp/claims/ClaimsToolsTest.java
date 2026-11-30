@@ -42,6 +42,20 @@ class ClaimsToolsTest {
     }
 
     @Test
+    void fraudReviewIsATimelineNoteOncePerClaimAndSessionAndPaysNothing() {
+        given().contentType("application/json").body("{\"note\":\"FRAUD RISK: REVIEW. " + "x".repeat(400) + "\"}")
+                .when().post("/api/claims/CLM-1004/fraud-review").then().statusCode(204);   // longer than the column
+        given().contentType("application/json").body("{\"note\":\"again\"}")
+                .when().post("/api/claims/CLM-1004/fraud-review").then().statusCode(204);
+        assertEquals(1, PayoutServiceTestAccess.events("CLM-1004", PayoutService.FRAUD_REVIEW));
+        assertTrue(tools.getClaimHistory("CLM-1004").contains("Fraud review opened by"), tools.getClaimHistory("CLM-1004"));
+        assertTrue(tools.getClaim("CLM-1004").contains("Denied"));                    // a note, not a decision
+        given().contentType("application/json").body("{}").when().post("/api/claims/CLM-9999/fraud-review").then().statusCode(404);
+        payouts.reset();
+        assertEquals(0, PayoutServiceTestAccess.events("CLM-1004", PayoutService.FRAUD_REVIEW));
+    }
+
+    @Test
     void getClaimReturnsGroundedFactForSeededClaim() {
         String answer = tools.getClaim("CLM-1001");
         assertTrue(answer.contains("CLM-1001"), answer);

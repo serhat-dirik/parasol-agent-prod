@@ -6,6 +6,8 @@
 #    (the fraud-check agent). Each authenticates with its pod's projected ServiceAccount token
 #    (subject system:serviceaccount:parasol-secured:<sa>) and may only do standard token exchange:
 #    it swaps the user's token for one with sub = the user, azp = the agent.
+#  - group fraud-reviewers (read-only claims-db roles) holding the fraud agent's own service-account user: its token
+#    without a user (fraud review opened by the mail guardrail) reads claims as itself
 #  - the agent CEILING: fullScopeAllowed=false + client scope mappings, so an exchanged token carries
 #    only the tool roles that are BOTH the user's AND inside the agent's scope
 #  - audience mappers so a portal login token can be exchanged by the claims agent, and the claims
@@ -128,6 +130,14 @@ group_roles() {  # $1 group  $2 add|remove  rest = claims-db role names
 group_roles adjusters add tool:approve_claim
 group_roles claims-managers add tool:approve_claim tool:release_payment
 group_roles claims-managers remove tool:approve_payout
+
+# --- fraud-reviewers: the fraud agent acting as itself (no user: the mail guardrail's fraud review). Its service-account
+#     user reads claims (claims-db RecordAccess: group fraud-reviewers reads every claim); its ceiling keeps it read-only. ---
+kc -X POST "$API/groups" -d '{"name":"fraud-reviewers"}' -o /dev/null -w "group fraud-reviewers http=%{http_code} (409 = exists)\n"
+group_roles fraud-reviewers add tool:get_claim tool:get_claim_history tool:get_claim_documents
+FRG="$(kc -G "$API/groups" --data-urlencode search=fraud-reviewers --data-urlencode exact=true | jq -r '.[]|select(.name=="fraud-reviewers")|.id' | head -1)"
+FSA="$(kc "$API/clients/$(cuuid parasol-fraud-agent)/service-account-user" | jq -r .id)"
+kc -X PUT "$API/users/$FSA/groups/$FRG" -o /dev/null -w "service-account-parasol-fraud-agent in group fraud-reviewers http=%{http_code}\n"
 
 # --- ceilings: exactly these tool roles, nothing else (extra mappings are removed) ---
 ceiling() {  # $1 agent clientId  $2 tool clientId  rest = role names

@@ -374,6 +374,12 @@ spec:
     # Personal-assistant principals (service accounts of the agent-<owner> clients). No roles: rights follow the owner.
     - name: agents
       path: /agents
+    # The fraud agent acting as itself (no user: the fraud review the mail guardrail opens). claims-db lets this group
+    # read every claim; the agent's ceiling keeps it read-only. Not an agent-ceiling group.
+    - name: fraud-reviewers
+      path: /fraud-reviewers
+      clientRoles:
+        parasol-secured/claims-db: [tool:get_claim, tool:get_claim_history, tool:get_claim_documents]
     users:
     - username: rebecca
       enabled: true
@@ -414,6 +420,11 @@ spec:
       groups:
       - /developers
       requiredActions: []
+    - username: service-account-parasol-fraud-agent
+      enabled: true
+      serviceAccountClientId: parasol-fraud-agent
+      groups:
+      - /fraud-reviewers
     - username: nina.contractor
       enabled: true
       emailVerified: true

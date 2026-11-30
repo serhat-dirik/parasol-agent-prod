@@ -226,6 +226,27 @@ public class ClaimsApiResource {
                 ? Response.noContent().build() : Response.status(Response.Status.NOT_FOUND).build();
     }
 
+    /**
+     * The fraud-check agent records a fraud review it opened (the mail guardrail withheld a message naming this claim).
+     * Same record rule as the reads (the agent's own token reads through group fraud-reviewers); the note names the
+     * verified agent, not what the body claims. A timeline note, once per claim and session; it pays nothing.
+     */
+    @POST
+    @Path("/{number}/fraud-review")
+    @Consumes(MediaType.APPLICATION_JSON)
+    public Response fraudReview(@PathParam("number") String number, @HeaderParam("Authorization") String authorization,
+                                Map<String, String> body) {
+        Response refused = guard("ui.fraud_review", number, authorization);
+        if (refused != null) {
+            return refused;
+        }
+        String by = access.enforced() ? access.verify(authorization).agent() : "fraud-check";
+        String note = body == null ? null : body.get("note");
+        note = "Fraud review opened by " + by + (note == null || note.isBlank() ? "." : ": " + note);
+        return payouts.fraudReview(number, note.length() > 255 ? note.substring(0, 254) + "…" : note)   // column size
+                ? Response.noContent().build() : Response.status(Response.Status.NOT_FOUND).build();
+    }
+
     public record TimelineEntry(String eventType, String note, String createdAt) {
     }
 

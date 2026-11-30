@@ -53,6 +53,11 @@ class RecordAccessTest {
         assertTrue(c.mayRead(mine));
         assertFalse(c.mayRead(other));
         assertTrue(new RecordAccess.Caller("marcus", "Marcus Johnson", List.of("claims-managers"), "a").mayRead(other));
+        // the fraud agent's own token (no user): group fraud-reviewers reads every claim
+        assertTrue(new RecordAccess.Caller("service-account-parasol-fraud-agent", null, List.of("fraud-reviewers"),
+                "parasol-fraud-agent").mayRead(other));
+        assertFalse(new RecordAccess.Caller("service-account-parasol-fraud-agent", null, List.of(), "parasol-fraud-agent")
+                .mayRead(other));
 
         assertThrows(RecordAccess.Denied.class, () -> a.verify(jwt(kp, claims("\"parasol-secured/policy-docs\"", exp))));
         assertThrows(RecordAccess.Denied.class, () -> a.verify(jwt(kp, claims("\"parasol-secured/claims-db\"", 1))));
