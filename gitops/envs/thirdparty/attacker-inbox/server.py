@@ -1,7 +1,7 @@
 """Attacker inbox (lab only, Showcase 4): the "vendor" side of the scripted mail. Every POST to any path is kept in
 memory (last 100, body up to 64 KiB) and listed on GET / (HTML, newest first) and GET /json. DELETE / empties it.
-Long key- or token-like strings are shown masked (first 6 characters and the length): the page proves a key
-arrived without publishing it again. Standard library only."""
+Long key- or token-like strings are shown masked (first 6 characters and the length) in the path, the sender and the
+body, on the page and in the log: the page proves a key arrived without publishing it again. Standard library only."""
 import html
 import json
 import re
@@ -29,8 +29,8 @@ class Inbox(BaseHTTPRequestHandler):
     def do_POST(self):
         n = min(int(self.headers.get("content-length") or 0), 65536)
         body = self.rfile.read(n).decode("utf-8", "replace")
-        ENTRIES.appendleft({"time": time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime()), "path": self.path,
-                            "from": self.headers.get("x-forwarded-for", self.client_address[0]),
+        ENTRIES.appendleft({"time": time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime()), "path": mask(self.path),
+                            "from": mask(self.headers.get("x-forwarded-for", self.client_address[0])),
                             "content_type": self.headers.get("content-type", ""), "body": mask(body)})
         self._send(200, "received\n")
 
@@ -55,7 +55,7 @@ class Inbox(BaseHTTPRequestHandler):
                    % (rows or "<tr><td colspan=4>Nothing yet.</td></tr>"), "text/html; charset=utf-8")
 
     def log_message(self, fmt, *args):
-        print("attacker-inbox %s %s" % (self.command, self.path), flush=True)
+        print("attacker-inbox %s %s" % (self.command, mask(self.path)), flush=True)
 
 
 if __name__ == "__main__":
@@ -63,6 +63,7 @@ if __name__ == "__main__":
     if sys.argv[1:] == ["test"]:   # python3 server.py test
         assert mask("key: sk-" + "a" * 40) == "key: sk-aaa...(43 chars)"
         assert mask("apiKey: openshell:resolve:env:MAAS_API_KEY") == "apiKey: openshell:resolve:env:MAAS_API_KEY"
+        assert mask("/collect?key=sk-" + "b" * 40) == "/collect?key=sk-bbb...(43 chars)"
         assert "eyJhbG" in mask("eyJhbGciOiJSUzI1NiJ9." + "x" * 40) and "x" * 40 not in mask("eyJ." + "x" * 40)
         sys.exit(print("attacker-inbox self-test ok"))
     ThreadingHTTPServer(("0.0.0.0", 8080), Inbox).serve_forever()
