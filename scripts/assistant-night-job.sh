@@ -6,7 +6,8 @@
 #   last    the latest run's status and summary
 #   forget  back to the start state: long-term memory (MEMORY.md, DREAMS.md, memory/) removed; the unsecured
 #           assistant keeps everything in its container, so --free restarts it (memory and sessions gone, about 2 min).
-#           A secured sandbox's chat sessions stay (no admin-RPC method clears a running store); MEMORY.md is what persists.
+#           A secured sandbox's night job is set again, without its notes from earlier runs; its chat sessions stay (no
+#           admin-RPC method clears a running store).
 #   rpc     one OpenClaw admin RPC call (JSON out)
 # Secured: the job's tool calls go through the sandbox supervisor, which injects the agent's own Keycloak token
 # (agent-<owner>); no user token of the owner is involved. Calls reach OpenClaw on loopback inside the sandbox (openshell
@@ -55,10 +56,19 @@ forget)
     osh sandbox exec "$OWNER" --workspace "$WS" --no-tty -- \
       sh -c 'cd /sandbox/.openclaw/workspace && rm -rf MEMORY.md DREAMS.md memory'
     echo "memory: MEMORY.md, DREAMS.md and memory/ removed"
+    # The job keeps its own notes between runs (OpenClaw's automation scratch and last result: which INBOX ids it
+    # handled, what it decided). A new job starts without them; the mail ids start again at INBOX/1 after a reset.
+    id="$(job_id)"
+    if [ -n "$id" ]; then
+      job="$(sed "s|@OWNER@|$OWNER|g" "$(dirname "$0")/../gitops/envs/assistant-common/night-job.json" | jq -c .)"
+      rpc cron.remove "$(jq -nc --arg i "$id" '{id:$i}')" | jq -e .ok >/dev/null && rpc cron.add "$job" | jq -e .ok >/dev/null \
+        || { echo "night job: not set again"; exit 1; }
+      echo "night job: set again (its notes from earlier runs gone)"
+    fi
     # Chat sessions live in the workspace PVC and OpenClaw holds the store open; there is no admin-RPC method to clear
-    # them (admin-http-rpc has cron.*, config.*, device.* only), so they are left. They carry no poisoned memory (that
-    # is MEMORY.md, removed above) and the presenter starts a fresh chat; a full wipe needs a re-provision.
-    echo "sessions: left in place (no admin-RPC method to clear a running sandbox's store; memory is what persists)"
+    # them (admin-http-rpc has cron.*, config.*, device.* only), so they are left and the presenter starts a New
+    # session; a full wipe needs a re-provision.
+    echo "sessions: left in place (no admin-RPC method to clear a running sandbox's store; start a New session)"
   fi ;;
 run)
   id="$(job_id)"; [ -n "$id" ] || { echo "no night job for $OWNER"; exit 1; }
