@@ -244,6 +244,13 @@ checks its start state.
   17 s), longer than the gateway's 8 s timeout. The CronJob `parasol-nemo-warmup` (every 2 minutes) keeps
   every replica warm; after a rule change, `oc rollout restart deploy/parasol-nemo -n parasol-secured` and
   wait for the next warm-up run.
+* **After the cluster was stopped and started.** Wait until `scripts/status.sh` shows every Argo CD application
+  Synced and Healthy (about 10 minutes after the API answers), then run `scripts/reset.sh` and
+  `scripts/evidence/showcase4.sh state`. The reset restarts a gateway whose Kuadrant policy plugin did not load
+  (it answers every call 503 `wasm_fail_stream`; its log has `Retry limit exceeded`) and starts sandbox `marcus`,
+  which OpenShell 0.1.7 leaves `Stopped` when its pod goes away. The first runs of the two-minute CronJobs after the
+  start (`assistant-memory-scan`, `parasol-nemo-warmup`) can fail because DNS or a gateway is not up yet; the next
+  run succeeds.
 * **Authorino pod stuck after a Connectivity Link upgrade** (Secret `authorino-server-cert` missing). The
   1.5 operator can recreate Service `authorino-authorino-authorization` without its serving-cert
   annotation. Re-run `scripts/authorino-tls.sh`, which puts it back.
