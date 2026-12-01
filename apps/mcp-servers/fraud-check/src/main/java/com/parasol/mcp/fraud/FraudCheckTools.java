@@ -91,12 +91,16 @@ public class FraudCheckTools {
      * With a caller's token: on behalf of that user (claims agent -> fraud agent -> tools). Without one: the
      * mail guardrail's fraud review (NeMo, which has no user, calls the fraud-check Service directly), so the
      * agent acts as itself (sub = its service account, claim reads by Keycloak group fraud-reviewers),
-     * records the review on the claim's timeline and answers with the risk level only. The level is on the span
+     * records the review on the claim's timeline and answers with the risk level only. A personal assistant's token
+     * (azp agent-<owner>, client credentials) names no user that Keycloak could exchange for, so the agent reads as
+     * itself for it too and the assistant gets the level only; no timeline entry. The level is on the span
      * (fraud.risk) either way.
      */
     String viaGateway(String claimNumber, String auth, HttpServerRequest req) {
-        boolean own = auth == null || !auth.startsWith("Bearer ");
-        String subject = own ? gateway.ownToken() : auth.substring(7).trim();
+        String caller = auth == null || !auth.startsWith("Bearer ") ? null : auth.substring(7).trim();
+        boolean assistant = caller != null && GatewayTools.azp(caller).startsWith("agent-");
+        boolean own = caller == null || assistant;
+        String subject = own ? gateway.ownToken() : caller;
         if (GatewayTools.DISABLED.equals(subject)) {
             return DISABLED;
         }
@@ -104,7 +108,7 @@ public class FraudCheckTools {
             return "FRAUD RISK: UNKNOWN. The fraud-check agent could not sign in as itself; nothing assessed.";
         }
         // one span per agent-to-agent call, joined to the calling agent's trace (traceparent via the gateway)
-        Span span = gateway.agentSpan("agent.fraud_check", req, subject);
+        Span span = gateway.agentSpan("agent.fraud_check", req, assistant ? caller : subject);
         try (Scope ignored = span.makeCurrent()) {
             String verdict = assessViaGateway(claimNumber, subject);
             Matcher risk = RISK.matcher(verdict + " FRAUD RISK: UNKNOWN");   // a verdict without a level counts as UNKNOWN
@@ -115,7 +119,7 @@ public class FraudCheckTools {
             }
             // No caller identity: whoever reached this Service gets the level only (the guardrail logs just that),
             // never the claim amount or the findings, which this agent reads with its own read-all rights.
-            if (!DISABLED.equals(verdict)) {   // switched off: no note on the claim either
+            if (!assistant && !DISABLED.equals(verdict)) {   // switched off: no note on the claim either
                 recordReview(claimNumber, subject, risk.group(1));
             }
             return "FRAUD RISK: " + risk.group(1) + ".";

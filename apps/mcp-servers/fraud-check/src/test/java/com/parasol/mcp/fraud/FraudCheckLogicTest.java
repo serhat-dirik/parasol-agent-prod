@@ -202,6 +202,23 @@ class FraudCheckLogicTest {
         assertEquals("REVIEW", ((ReadableSpan) span[0]).getAttribute(AttributeKey.stringKey("fraud.risk")));
     }
 
+    /**
+     * A personal assistant (azp agent-marcus, client credentials): no exchange of its token, the agent reads as
+     * itself, the assistant gets the level only, nothing is written on the claim's timeline.
+     */
+    @Test
+    void assistantTokenGetsTheLevelOnlyFromTheAgentsOwnRead() {
+        List<String> log = new java.util.ArrayList<>();
+        Span[] span = new Span[1];
+        String payload = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(
+                "{\"azp\":\"agent-marcus\",\"preferred_username\":\"service-account-agent-marcus\"}"
+                        .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        String verdict = reviewing(log, span).viaGateway("CLM-1004", "Bearer h." + payload + ".s", null);
+        assertEquals("FRAUD RISK: REVIEW.", verdict);
+        assertEquals(List.of("own token", "exchange own"), log);   // no exchange of the assistant's token, no timeline
+        assertEquals("REVIEW", ((ReadableSpan) span[0]).getAttribute(AttributeKey.stringKey("fraud.risk")));
+    }
+
     /** Secured path: the agent switch turned the fraud agent off (Keycloak 401 invalid_client): fixed text. */
     @Test
     void disabledAgentGivesTheOperatorMessage() {

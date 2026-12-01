@@ -51,6 +51,7 @@ public class GatewayTools {
     private static final Pattern EXPIRES_IN = Pattern.compile("\"expires_in\"\\s*:\\s*(\\d+)");
     private static final Pattern ERROR = Pattern.compile("\"error_description\"\\s*:\\s*\"([^\"]*)\"");
     private static final Pattern USER = Pattern.compile("\"preferred_username\"\\s*:\\s*\"([^\"]+)\"");
+    private static final Pattern AZP = Pattern.compile("\"azp\"\\s*:\\s*\"([^\"]+)\"");
     private static final String ACCEPT = "application/json, text/event-stream";
 
     @ConfigProperty(name = "fraud.gateway-url")
@@ -96,12 +97,21 @@ public class GatewayTools {
 
     /** preferred_username of a bearer token (unvalidated peek, for attribution only), or "anonymous". */
     static String user(String bearer) {
+        return claim(bearer, USER, "anonymous");
+    }
+
+    /** The client the token was issued to (azp), "" when unreadable. Only routing, never trust: the gateway verified it. */
+    static String azp(String bearer) {
+        return claim(bearer, AZP, "");
+    }
+
+    private static String claim(String bearer, Pattern p, String none) {
         try {
             String payload = new String(Base64.getUrlDecoder().decode(bearer.split("\\.")[1]), StandardCharsets.UTF_8);
-            Matcher m = USER.matcher(payload);
-            return m.find() ? m.group(1) : "anonymous";
+            Matcher m = p.matcher(payload);
+            return m.find() ? m.group(1) : none;
         } catch (RuntimeException e) {
-            return "anonymous";
+            return none;
         }
     }
 
