@@ -5,7 +5,8 @@
 # client credentials, scripts/agent-clients.sh); the access token it returns (client role openshell-cli:openshell-admin,
 # audience openshell-cli, 20 minutes, no refresh token) is written where the CLI keeps its login. Run it again for a
 # new token. Also registers the gateway (OPENSHELL_GATEWAY, default parasol) at https://localhost:18080 (oc
-# port-forward, see scripts/evidence/showcase4.sh) with the gateway's CA, when the CLI does not know it yet.
+# port-forward, see scripts/evidence/showcase4.sh) with the gateway's CA, rewritten on every run: both change with the
+# cluster, and the CLI keeps them across clusters.
 # Files: ${XDG_CONFIG_HOME:-~/.config}/openshell/{active_gateway,gateways/<name>/{metadata.json,mtls/ca.crt,oidc_token.json}}.
 # Nothing is printed but the result line.
 set -euo pipefail
@@ -16,12 +17,10 @@ BASE="${XDG_CONFIG_HOME:-$HOME/.config}/openshell"
 DIR="$BASE/gateways/$NAME"
 umask 077
 mkdir -p "$DIR/mtls"
-if [ ! -f "$DIR/metadata.json" ]; then
-  jq -n --arg n "$NAME" --arg i "$ISSUER" '{name:$n, gateway_endpoint:"https://localhost:18080", is_remote:true,
-    gateway_port:0, auth_mode:"oidc", oidc_issuer:$i, oidc_client_id:"openshell-cli"}' > "$DIR/metadata.json"
-  oc get secret openshell-server-tls -n openshell -o jsonpath='{.data.ca\.crt}' | base64 -d > "$DIR/mtls/ca.crt"
-  [ -f "$BASE/active_gateway" ] || printf '%s' "$NAME" > "$BASE/active_gateway"
-fi
+jq -n --arg n "$NAME" --arg i "$ISSUER" '{name:$n, gateway_endpoint:"https://localhost:18080", is_remote:true,
+  gateway_port:0, auth_mode:"oidc", oidc_issuer:$i, oidc_client_id:"openshell-cli"}' > "$DIR/metadata.json"
+oc get secret openshell-server-tls -n openshell -o jsonpath='{.data.ca\.crt}' | base64 -d > "$DIR/mtls/ca.crt"
+[ -f "$BASE/active_gateway" ] || printf '%s' "$NAME" > "$BASE/active_gateway"
 resp="$(oc create token openshell-provisioner -n openshell --audience="$ISSUER" --duration=15m | tr -d '\n' \
   | curl -sS -m 60 "$ISSUER/protocol/openid-connect/token" -d grant_type=client_credentials \
       -d client_assertion_type=urn:ietf:params:oauth:client-assertion-type:jwt-bearer --data-urlencode client_assertion@-)"
