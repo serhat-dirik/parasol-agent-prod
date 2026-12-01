@@ -106,9 +106,6 @@ scripts/gen-trusted-keys.sh
 for ns in parasol-free parasol-secured; do   # parasol-secured's is replaced by a MaaS key in step 8
   oc -n $ns create secret generic maas-credentials --from-literal=GENAI_API_KEY="$AGENT_KEY" --dry-run=client -o yaml | oc apply -f - >/dev/null
 done
-# Showcase 4, unsecured assistant: the real upstream model key, read into its configuration (gitops/envs/assistant-free)
-oc -n parasol-assistant-free create secret generic assistant-model --from-literal=ASSISTANT_ENDPOINT="$ASSISTANT_ENDPOINT" \
-  --from-literal=ASSISTANT_KEY="$ASSISTANT_KEY" --from-literal=ASSISTANT_MODEL="$ASSISTANT_MODEL" --dry-run=client -o yaml | oc apply -f - >/dev/null
 oc -n parasol-secured delete secret agent-service-identity --ignore-not-found >/dev/null   # retired dev/dev service identity
 scripts/knowledge-base-db.sh   # knowledge-base database credentials per environment (generated once, never printed)
 scripts/mail-users.sh   # webmail logins of the demo users on the lab mail server (password = user name)
@@ -204,6 +201,8 @@ kustomize build gitops/platform/maas-tiers | envsubst '$GUARD_HOST $GUARD_MODEL 
 scripts/maas-key.sh || warn "no MaaS key minted; parasol-secured keeps the upstream key" scripts/maas-key.sh
 scripts/maas-portal-keys.sh || warn "secured portal per-group MaaS keys (STAFF/CONTRACTOR) missing; the secured portal cannot start" scripts/maas-portal-keys.sh
 scripts/maas-tier-keys.sh || warn "tier keys missing; NeMo (parasol-nemo-judge) cannot start, claims-db tool calls are blocked" scripts/maas-tier-keys.sh
+# Showcase 4, unsecured assistant: its own MaaS key (5M tokens a day, 7 days), read into its configuration
+scripts/assistant-free-key.sh || warn "unsecured assistant has no model key; it does not start" scripts/assistant-free-key.sh
 scripts/maas-model-keys.sh || warn "per-model Secrets not all created" scripts/maas-model-keys.sh
 scripts/maas-eval-key.sh || warn "release-eval MaaS key not minted yet (scripts/eval-seed.sh retries it)" scripts/maas-eval-key.sh
 

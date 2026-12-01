@@ -26,10 +26,11 @@
 #
 # --role assistant, in the order bootstrap.sh uses:
 #   1 MaaS: ExternalModel/MaaSModelRef assistant-<model> (gitops/platform/maas-tiers, as bootstrap renders it; upstream key
-#     Secret maas-upstream-assistant only with ASSISTANT_KEY), subscription parasol-tier-assistant and MaaSAuthPolicy
-#     parasol-tier-access renamed to it, the old assistant-<model> objects deleted. The owners' MaaS keys stay valid.
-#   2 unsecured: Secret parasol-assistant-free/assistant-model (ASSISTANT_MODEL, ASSISTANT_ENDPOINT; the key only with
-#     ASSISTANT_KEY) and a restart of deploy/assistant-marcus (fresh state; its sidecar re-adds the night job)
+#     Secret maas-upstream-assistant only with ASSISTANT_KEY), subscriptions parasol-tier-assistant(-free) and
+#     MaaSAuthPolicy parasol-tier-access renamed to it, the old assistant-<model> objects deleted. The MaaS keys of the
+#     owners and of the unsecured assistant stay valid.
+#   2 unsecured: MODEL in Secret parasol-assistant-free/assistant-model (its key stays) and a restart of
+#     deploy/assistant-marcus (fresh state; its sidecar re-adds the night job)
 #   3 secured: scripts/assistant-provision.sh for every provisioned owner (CronJobs workspace-sticky-<owner>): provider
 #     profile, sandbox policy and OpenClaw configuration on the new model; a Stopped sandbox is started. Needs the
 #     openshell CLI 0.1.7.
@@ -66,6 +67,11 @@ host() { echo "$1" | sed -E 's#https?://([^/:]+).*#\1#'; }
 port() { local p; p="$(echo "$1" | sed -nE 's#https?://[^/:]+:([0-9]+).*#\1#p')"; echo "${p:-443}"; }
 cmval() { oc get cm agent-config -n "$1" -o jsonpath="{.data.$2}" 2>/dev/null || true; }
 asec() { oc get secret assistant-model -n parasol-assistant-free -o jsonpath="{.data.$1}" 2>/dev/null | base64 -d || true; }
+# amodel targetModel|endpoint: the assistant model on the cluster (the ExternalModel of subscription parasol-tier-assistant)
+amodel() {
+  local n; n="$(oc get maassubscription parasol-tier-assistant -n models-as-a-service -o jsonpath='{.spec.modelRefs[0].name}' 2>/dev/null || true)"
+  [ -z "$n" ] || oc get externalmodels.maas.opendatahub.io "$n" -n models-as-a-service -o jsonpath="{.spec.$1}" 2>/dev/null || true
+}
 run() { if [ $DRY = 1 ]; then echo "  [dry run] $*" >&2; else "$@"; fi; }
 apply() { if [ $DRY = 1 ]; then oc apply --dry-run=server -f - | sed 's/^/  [dry run] /'; else oc apply -f -; fi; }
 setvar() { if grep -q "^$1=" "$ENVF"; then sed -i.bak "s#^$1=.*#$1=\"$2\"#" "$ENVF" && rm -f "$ENVF.bak"; else printf '%s="%s"\n' "$1" "$2" >> "$ENVF"; fi; }
@@ -98,15 +104,15 @@ o.pop("status", None); print(json.dumps(o))' "$2" "$3" | apply
 }
 
 if [ "$ROLE" = assistant ]; then
-  OLD_MODEL="$(asec ASSISTANT_MODEL)" OLD_ENDPOINT="$(asec ASSISTANT_ENDPOINT)"
-  [ -n "$OLD_MODEL" ] || { echo "parasol-assistant-free/assistant-model not found: is the assistant installed?" >&2; exit 1; }
+  OLD_MODEL="$(amodel targetModel)" OLD_ENDPOINT="https://$(amodel endpoint)"
+  [ -n "$OLD_MODEL" ] || { echo "subscription parasol-tier-assistant has no assistant model: is the assistant installed?" >&2; exit 1; }
   export ASSISTANT_MODEL="$NEW_MODEL" ASSISTANT_ENDPOINT="${NEW_ENDPOINT:-${ASSISTANT_ENDPOINT:-$OLD_ENDPOINT}}"
   export ASSISTANT_MODEL_NAME="$(dns_name "assistant-$ASSISTANT_MODEL")" ASSISTANT_HOST="$(host "$ASSISTANT_ENDPOINT")"
   OLD_NAME="$(dns_name "assistant-$OLD_MODEL")"
   OWNERS="$(oc get cronjob -n parasol-assistants -l parasol.io/owner -o jsonpath='{range .items[*]}{.metadata.labels.parasol\.io/owner}{"\n"}{end}' | sort -u | xargs)"
   echo "assistant model: $OLD_MODEL @ $(host "$OLD_ENDPOINT")  ->  $ASSISTANT_MODEL @ $ASSISTANT_HOST (MaaS name $ASSISTANT_MODEL_NAME)"
   echo "secured owners: ${OWNERS:-none}$([ $DRY = 1 ] && echo ', dry run')"
-  preflight "$ASSISTANT_ENDPOINT" "${ASSISTANT_KEY:-$(asec ASSISTANT_KEY)}" "$ASSISTANT_MODEL"
+  preflight "$ASSISTANT_ENDPOINT" "${ASSISTANT_KEY:-}" "$ASSISTANT_MODEL"
 
   echo "== 1 MaaS: $ASSISTANT_MODEL_NAME on parasol-tier-assistant"
   if [ -n "${ASSISTANT_KEY:-}" ]; then
@@ -132,7 +138,7 @@ print(yaml.safe_dump_all(docs, sort_keys=False))' "$ASSISTANT_MODEL_NAME" | appl
     return 1
   }
   wait_ref RuntimeReady || { echo "MaaSModelRef $ASSISTANT_MODEL_NAME: upstream not healthy after 3 min; nothing else changed" >&2; exit 1; }
-  for o in maassubscription/parasol-tier-assistant maasauthpolicy/parasol-tier-access; do rename_ref "$o" "$OLD_NAME" "$ASSISTANT_MODEL_NAME"; done
+  for o in maassubscription/parasol-tier-assistant maassubscription/parasol-tier-assistant-free maasauthpolicy/parasol-tier-access; do rename_ref "$o" "$OLD_NAME" "$ASSISTANT_MODEL_NAME"; done
   wait_ref Ready || { echo "MaaSModelRef $ASSISTANT_MODEL_NAME not Ready after 3 min; $OLD_NAME kept" >&2; exit 1; }
   if [ "$OLD_NAME" != "$ASSISTANT_MODEL_NAME" ]; then
     run oc delete maasmodelrefs.maas.opendatahub.io/"$OLD_NAME" externalmodels.maas.opendatahub.io/"$OLD_NAME" \
@@ -140,16 +146,11 @@ print(yaml.safe_dump_all(docs, sort_keys=False))' "$ASSISTANT_MODEL_NAME" | appl
   fi
 
   echo "== 2 unsecured assistant (parasol-assistant-free)"
-  if [ "$OLD_MODEL" = "$ASSISTANT_MODEL" ] && [ "$OLD_ENDPOINT" = "$ASSISTANT_ENDPOINT" ] \
-     && { [ -z "${ASSISTANT_KEY:-}" ] || [ "$(asec ASSISTANT_KEY)" = "$ASSISTANT_KEY" ]; }; then
-    echo "Secret assistant-model already on $ASSISTANT_MODEL: not restarted"
+  if [ "$(asec MODEL)" = "$ASSISTANT_MODEL_NAME" ]; then
+    echo "Secret assistant-model already on $ASSISTANT_MODEL_NAME: not restarted"
   else
-    data=$(python3 -c 'import base64, json, sys
-b = lambda v: base64.b64encode(v.encode()).decode()
-d = {"ASSISTANT_MODEL": b(sys.argv[1]), "ASSISTANT_ENDPOINT": b(sys.argv[2])}
-if sys.argv[3]: d["ASSISTANT_KEY"] = b(sys.argv[3])
-print(json.dumps({"data": d}))' "$ASSISTANT_MODEL" "$ASSISTANT_ENDPOINT" "${ASSISTANT_KEY:-}")
-    if [ $DRY = 1 ]; then echo "  [dry run] oc patch secret assistant-model -n parasol-assistant-free ($(jq -r '.data | keys | join(", ")' <<<"$data"))"
+    data="{\"data\": {\"MODEL\": \"$(printf '%s' "$ASSISTANT_MODEL_NAME" | base64)\"}}"
+    if [ $DRY = 1 ]; then echo "  [dry run] oc patch secret assistant-model -n parasol-assistant-free (MODEL=$ASSISTANT_MODEL_NAME)"
     else oc patch secret assistant-model -n parasol-assistant-free --type merge -p "$data" >/dev/null; fi
     run oc rollout restart deploy/assistant-marcus -n parasol-assistant-free >/dev/null
     run oc rollout status deploy/assistant-marcus -n parasol-assistant-free --timeout=300s
@@ -243,7 +244,7 @@ if [ $FREE_ONLY = 0 ]; then
   echo "== 3 guard tier subscriptions (gitops/platform/maas-tiers)"
   if [ -n "${GUARD_ENDPOINT:-}" ]; then
     # Assistant objects only with ASSISTANT_ENDPOINT; without it they are filtered out of the render (older install.env)
-    ASSISTANT_MODEL="${ASSISTANT_MODEL:-$(asec ASSISTANT_MODEL)}"; export ASSISTANT_MODEL="${ASSISTANT_MODEL:-qwen38-27b}"; export ASSISTANT_MODEL_NAME="$(dns_name "assistant-$ASSISTANT_MODEL")" ASSISTANT_HOST="$(host "${ASSISTANT_ENDPOINT:-}")"
+    ASSISTANT_MODEL="${ASSISTANT_MODEL:-$(amodel targetModel)}"; export ASSISTANT_MODEL="${ASSISTANT_MODEL:-qwen38-27b}"; export ASSISTANT_MODEL_NAME="$(dns_name "assistant-$ASSISTANT_MODEL")" ASSISTANT_HOST="$(host "${ASSISTANT_ENDPOINT:-}")"
     [ -n "${ASSISTANT_ENDPOINT:-}" ] || echo "ASSISTANT_ENDPOINT not set: the assistant model and tier are not applied"
     export GUARD_MODEL="${GUARD_MODEL:-granite-guardian-3-1-8b}"; export GUARD_MODEL_NAME="$(dns_name "$GUARD_MODEL")" GUARD_HOST="$(host "$GUARD_ENDPOINT")"
     kustomize build gitops/platform/maas-tiers | envsubst '$GUARD_HOST $GUARD_MODEL $GUARD_MODEL_NAME $AGENT_MODEL_NAME $ASSISTANT_HOST $ASSISTANT_MODEL $ASSISTANT_MODEL_NAME' \
@@ -253,7 +254,7 @@ no = not sys.argv[1]; name = sys.argv[2]; out = []
 for d in yaml.safe_load_all(sys.stdin):
     if not d: continue
     if no:
-        if d["metadata"]["name"] in (name, "parasol-tier-assistant"): continue
+        if d["metadata"]["name"] in (name, "parasol-tier-assistant", "parasol-tier-assistant-free"): continue
         sp = d.get("spec", {})
         if "modelRefs" in sp: sp["modelRefs"] = [r for r in sp["modelRefs"] if r["name"] != name]
     out.append(d)

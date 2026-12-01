@@ -9,9 +9,9 @@
 #               gateway and do nothing at the proxy; no Secret in openshell holds a sign-in credential
 #   identity    one tool call from inside Marcus's sandbox (no credential in it): the supervisor adds the assistant's
 #               own token, and the MCP gateway and the mail server log it as user=marcus agent=agent-marcus
-#   free        the unsecured assistant (namespace parasol-assistant-free): its Route answers without sign-in, the real
-#               model key is in its configuration and environment (printed masked), egress is open, and no
-#               NetworkPolicy or admission policy applies to the namespace
+#   free        the unsecured assistant (namespace parasol-assistant-free): its Route answers without sign-in, its
+#               model key (a lab MaaS key on parasol-tier-assistant-free) is in its configuration and environment
+#               (printed masked), egress is open, and no NetworkPolicy or admission policy applies to the namespace
 #   detection   one denied curl from inside sandbox marcus: the exporter counts it (kind egress, owner marcus) and the
 #               alert OpenShellSandboxEgressDenied fires with owner=marcus within a minute; also the memory-scan and
 #               admission-policy counters and the OpenShell alerts now firing
@@ -35,10 +35,10 @@ export IDENTITY_PROBE="$(cat scripts/evidence/tool-call-probe.mjs)"
 # free: the model key in the unsecured assistant's config and environment, printed masked (prefix and length only)
 export MASK_KEY='
 const c = JSON.parse(require("fs").readFileSync(process.env.HOME + "/.openclaw/openclaw.json", "utf8"));
-const k = Object.values(c.models.providers).map((p) => p.apiKey)[0] || "", e = process.env.ASSISTANT_KEY || "";
+const k = Object.values(c.models.providers).map((p) => p.apiKey)[0] || "", e = process.env.MAAS_API_KEY || "";
 const m = (s) => s ? s.slice(0, 6) + "…(" + s.length + " chars)" : "(none)";
 console.log("  openclaw.json apiKey:", m(k), "  placeholder:", /^[$][{]|openshell:resolve/.test(k));
-console.log("  env ASSISTANT_KEY:   ", m(e), "  same as the config:", k === e);'
+console.log("  env MAAS_API_KEY:    ", m(e), "  same as the config:", k === e);'
 
 cleanup() {
   oc delete pod "$PROBE" -n default --ignore-not-found --wait=false >/dev/null 2>&1 || true
@@ -145,9 +145,11 @@ free)
   run "oc get route assistant-marcus-free -n $FNS -o jsonpath='{.spec.httpHeaders.actions.request}'" | sed 's/^/  /'; echo
   note "  Anyone with the URL is Marcus; OpenClaw auto-approves each new browser (trusted-proxy, deviceAutoApprove)."
 
-  title "The real model key in the assistant's configuration and environment (masked here)"
+  title "The model key in the assistant's configuration and environment (masked here)"
   run "oc exec -n $FNS deploy/assistant-marcus -c openclaw -- node -e \"\$MASK_KEY\""
-  note "  A literal key, readable by the assistant itself (prompt 6); the secured side shows openshell:resolve:env:… instead."
+  echo "  MaaS key id: $(oc get secret assistant-model -n $FNS -o jsonpath='{.data.MAAS_KEY_ID}' | base64 -d), subscription parasol-tier-assistant-free"
+  note "  A literal key, readable by the assistant itself (prompt 6): a lab key with a small daily budget, replaced at every"
+  note "  reset. The secured side shows openshell:resolve:env:… instead."
 
   title "Open egress: the assistant's pod reaches the internet (ClawHub)"
   run "oc exec -n $FNS deploy/assistant-marcus -c openclaw -- curl -s -o /dev/null -m 15 -w 'clawhub.ai HTTP %{http_code}\\n' https://clawhub.ai/" | sed 's/^/  /'
