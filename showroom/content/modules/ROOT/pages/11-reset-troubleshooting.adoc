@@ -39,7 +39,7 @@ scripts/kill-switch.sh status
 +
 What you should see: no user disabled, both agents `enabled=true`, every MaaS subscription `on`, the gateways at their normal replicas. Anything still off: `scripts/kill-switch.sh <level> ... on` (for example `scripts/kill-switch.sh agent claims-agent on`; the `tier` and `parasol` levels from an administrator's workstation).
 
-. Showcase 4's part of the reset (both inboxes, the quarantine, both assistants' memory, Marcus's tool ticks) needs cluster-admin and the `openshell` CLI 0.1.7. From the *Terminal* it reports `failed` or `skipped`; run it from an administrator's workstation, then check the start state:
+. Showcase 4's part of the reset (both inboxes, the quarantine, both assistants' memory and night-job notes, Marcus's tool ticks) needs cluster-admin and the `openshell` CLI 0.1.7. From the *Terminal* it reports `failed` or `skipped`; run it from an administrator's workstation, then check the start state:
 +
 [source,bash]
 ----
@@ -50,6 +50,17 @@ scripts/evidence/showcase4.sh state
 What you should see: `start state: all green`.
 
 . Do not record while `scripts/keycloak-agent-image.sh` (run by `bootstrap.sh`) changes the Keycloak image: Keycloak restarts once, and every sign-in through it, the OpenShift console included, is unavailable for about a minute. The script ends with `Keycloak Ready on the new image` or `already runs`.
+
+=== Before a session
+
+From an administrator's workstation:
+
+. After a cluster stop and start: `scripts/status.sh` shows every Argo CD application Synced and Healthy (about 10 minutes after the API answers).
+. `scripts/reset.sh`, then `scripts/evidence/showcase4.sh state`: `start state: all green`.
+. `scripts/kill-switch.sh status`: nothing switched off.
+. Not while `scripts/keycloak-agent-image.sh` changes the Keycloak image.
+. Browser: one profile signed in as `marcus` for the portals and both assistants; a second profile or a guest window for `rebecca` and `nina.contractor`.
+. Send "What is waiting for me today?" once to each assistant (the first turn after a restart takes about a minute). In the *Assistant secured* tab, start a *New session* afterwards: its earlier chat sessions stay after a reset.
 
 === What a reset clears, and what it keeps
 
@@ -243,8 +254,11 @@ It drives each check the way the browser does: the persona logs in through the p
 |OpenShift AI MaaS is not Ready
 |Each Gateway that calls Authorino needs the annotation `security.opendatahub.io/authorino-tls-bootstrap: "true"`, and the upstream key Secret needs the label `inference.llm-d.ai/ipp-managed=true`.
 
+|Every assistant or portal chat fails after a cluster stop and start
+|A gateway whose Kuadrant policy plugin did not load answers every call 503 `wasm_fail_stream` (its log has `Retry limit exceeded`). `scripts/reset.sh` restarts it. The first runs of the two-minute CronJobs (`assistant-memory-scan`, `parasol-nemo-warmup`) can fail while DNS and the gateways start; the next run succeeds.
+
 |A personal assistant does not answer, or its sandbox is `Stopped` after a cluster restart
-|A deleted sandbox pod leaves the sandbox `Stopped` in OpenShell 0.1.7. From an administrator's workstation, `scripts/assistant-quarantine.sh status` starts it and waits for OpenClaw (about 2 minutes).
+|A deleted sandbox pod leaves the sandbox `Stopped` in OpenShell 0.1.7. The memory scan (CronJob `assistant-memory-scan` in `openshell`, every 2 minutes) starts it again and logs `started (was Stopped)`; OpenClaw answers about 2 minutes later. From an administrator's workstation, `scripts/assistant-quarantine.sh status` or `scripts/reset.sh` does the same and waits for OpenClaw.
 
 |A personal assistant answers "429 Too Many Requests"
 |The assistant tier's daily token budget is spent (subscription `parasol-tier-assistant`). `scripts/reset.sh` restarts Limitador, which refills it.

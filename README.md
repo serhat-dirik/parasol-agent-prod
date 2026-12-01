@@ -310,7 +310,8 @@ checks its start state.
 * **Showcase 4's sandbox has known gaps.** OpenShell 0.1.7 has no read-only operator role: the CLI view runs as an
   OpenShell admin. Any process inside the sandbox can call OpenClaw's admin endpoint on loopback as Marcus (it can
   change OpenClaw's configuration and automations, not its tool rights, egress or model key). Exec into a sandbox
-  raises no alert. Whoever can mint ServiceAccount tokens in `openshell` (cluster-admin, and OpenShift Pipelines'
+  raises no alert, and the OpenShell gateway logs it (`ExecSandbox`) with the sandbox and the start of the command,
+  not with who ran it. Whoever can mint ServiceAccount tokens in `openshell` (cluster-admin, and OpenShift Pipelines'
   `pipeline` ServiceAccount, which holds `edit` there and in `parasol-assistants` with no per-namespace opt-out) can
   act as the provisioner; admission refuses any pod as `pipeline` in both namespaces. The workspace fixer's
   ServiceAccount holds SCC `anyuid`, bounded by an admission policy that pins its image and command. The unsecured
