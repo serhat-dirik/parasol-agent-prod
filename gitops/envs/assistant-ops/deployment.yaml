@@ -39,7 +39,15 @@ spec:
       containers:
         - name: runner
           image: quay.io/rhpds/openshift-showroom-terminal-ocp@sha256:97ff34b17ad50506c3688460bb8df2b2c4fb060c2194cf05413852bc4576f456
-          command: [sh, -c, 'export PATH="/cli:$PATH"; exec python3 -I /app/assistant-ops.py']
+          # OpenSSH (the CLI's sandbox upload) refuses a UID without a passwd entry; the image's /etc/passwd is group-0
+          # writable for that, as the Terminal does for lab-user
+          command:
+            - sh
+            - -c
+            - |
+              id -un >/dev/null 2>&1 || echo "assistant-ops:x:$(id -u):0:assistant-ops:/work:/sbin/nologin" >> /etc/passwd
+              export PATH="/cli:$PATH"
+              exec python3 -I /app/assistant-ops.py
           env:
             - {name: HOME, value: /work}
             - {name: XDG_CONFIG_HOME, value: /work/config}
