@@ -3,7 +3,10 @@ its own ServiceAccount token.
 
 openshell_events_total{sandbox,owner,kind}
   egress                 a denied connection or HTTP request from the sandbox (supervisor OCSF-JSON log lines)
-  openclaw_background    a denied OpenClaw phone-home by node (counted, no alert)
+  openclaw_background    a denied OpenClaw phone-home by node (counted, no alert): telemetry, catalog, the avatar lookup
+                         at www.gravatar.com (the Control UI asks for the signed-in user's avatar), and clawhub.ai in the
+                         first 5 minutes of a sandbox pod (OpenClaw's registry check at start; later only an install asks),
+                         and the MCP session close (HTTP DELETE /mcp, no JSON body, which the MCP rule refuses)
   provider_key_non_node  an allowed connection on a _provider_* rule from a binary other than node
   memory_flagged         a MEMORY:FLAGGED line of a finished memory-scan pod (repeats every run while the note is there)
 openshell_admission_policy_changes_total{policy}
@@ -17,7 +20,9 @@ from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 NODE = "/usr/local/bin/node"
-BACKGROUND = {"telemetry.openclaw.ai", "catalog.openclaw.ai", "clawhub.ai", "api.openai.com"}
+BACKGROUND = {"telemetry.openclaw.ai", "catalog.openclaw.ai", "api.openai.com", "www.gravatar.com"}
+AT_START = {"clawhub.ai"}  # background only within START_GRACE seconds of the supervisor pod's creation
+START_GRACE = 300
 KINDS = ("egress", "openclaw_background", "provider_key_non_node", "memory_flagged")
 OWNER_LABEL = "parasol.io/owner"
 WORKSPACES = [n for n in os.environ.get("WORKSPACES", "parasol-assistants").split(",") if n]
@@ -25,8 +30,8 @@ SCAN_NS = os.environ.get("SCAN_NAMESPACE", "openshell")
 POLICIES = {n for n in os.environ.get("POLICIES", "").split(",") if n}
 
 
-def classify(ev):
-    """Return the kind for one OCSF event, or None if it is not counted."""
+def classify(ev, started=None):
+    """Return the kind for one OCSF event, or None if it is not counted. started: the supervisor pod's creation (s)."""
     if ev.get("class_uid") not in (4001, 4002):
         return None
     if ev.get("class_uid") == 4001 and ev.get("activity_id") != 1:  # skip NET:REFUSE (DNS), it doubles NET:OPEN
@@ -34,7 +39,11 @@ def classify(ev):
     proc = ((ev.get("actor") or {}).get("process") or {}).get("name")
     host = (ev.get("dst_endpoint") or {}).get("domain")
     if ev.get("action_id") == 2:
-        return "openclaw_background" if host in BACKGROUND and proc in (NODE, None) else "egress"
+        req = ev.get("http_request") or {}
+        if req.get("http_method") == "DELETE" and (req.get("url") or {}).get("path") == "/mcp" and proc in (NODE, None):
+            return "openclaw_background"
+        at_start = host in AT_START and started is not None and (ev.get("time") or 0) / 1000 - started < START_GRACE
+        return "openclaw_background" if (host in BACKGROUND or at_start) and proc in (NODE, None) else "egress"
     rule = (ev.get("firewall_rule") or {}).get("name", "")
     if ev.get("class_uid") == 4001 and rule.startswith("_provider_") and proc and proc != NODE:
         return "provider_key_non_node"
@@ -110,7 +119,7 @@ def inc(key, n=1):
         counts[key] = counts.get(key, 0) + n
 
 
-def follow(ns, pod_name, sandbox, owner, since):
+def follow(ns, pod_name, sandbox, owner, since, started):
     seen = deque(maxlen=2000)
     while True:
         q = {"follow": "true", "container": "supervisor", "timestamps": "true"}
@@ -122,7 +131,7 @@ def follow(ns, pod_name, sandbox, owner, since):
                     if not got:
                         continue
                     since, ev = got
-                    kind = classify(ev)
+                    kind = classify(ev, started)
                     if kind:
                         inc(("events", sandbox, owner, kind))  # one supervisor pod per sandbox
         except Exception as e:  # pod gone or stream cut: retry until the pod disappears
@@ -155,7 +164,8 @@ def supervisors(start):
             # pods older than the exporter: only new lines (no recount after an exporter restart)
             since = {"sinceSeconds": "1"} if ts(m["creationTimestamp"]) < start else {}
             followed.add((ns, m["name"]))
-            threading.Thread(target=follow, args=(ns, m["name"], sandbox, owner, since), daemon=True).start()
+            threading.Thread(target=follow, args=(ns, m["name"], sandbox, owner, since, ts(m["creationTimestamp"])),
+                             daemon=True).start()
             print(f"following {ns}/{m['name']} sandbox={sandbox} owner={owner}", flush=True)
 
 
@@ -250,7 +260,16 @@ def selftest():
     assert classify({**deny, "activity_id": 5}) is None
     assert classify({**deny, "dst_endpoint": {"domain": "telemetry.openclaw.ai"},
                      "actor": {"process": {"name": NODE}}}) == "openclaw_background"
-    assert classify({**deny, "dst_endpoint": {"domain": "clawhub.ai"}}) == "egress"  # curl to a background host alerts
+    assert classify({**deny, "dst_endpoint": {"domain": "telemetry.openclaw.ai"}}) == "egress"  # curl to a background host alerts
+    avatar = {**deny, "dst_endpoint": {"domain": "www.gravatar.com"}, "actor": {"process": {"name": NODE}}}
+    assert classify(avatar) == "openclaw_background"
+    hub = {**deny, "dst_endpoint": {"domain": "clawhub.ai"}, "actor": {"process": {"name": NODE}}, "time": 1_000_120_000}
+    assert classify(hub, started=1_000_000) == "openclaw_background"  # 2 min after the pod started: OpenClaw's own check
+    assert classify({**hub, "time": 1_000_900_000}, started=1_000_000) == "egress"  # 15 min later: an install
+    assert classify(hub) == "egress"
+    close = {"class_uid": 4002, "action_id": 2, "http_request": {"http_method": "DELETE", "url": {"path": "/mcp"}}}
+    assert classify(close) == "openclaw_background"
+    assert classify({**close, "http_request": {"http_method": "POST", "url": {"path": "/mcp"}}}) == "egress"
     key = {"class_uid": 4001, "activity_id": 1, "action_id": 1, "firewall_rule": {"name": "_provider_maas"},
            "actor": {"process": {"name": "/usr/bin/curl"}}}
     assert classify(key) == "provider_key_non_node"
