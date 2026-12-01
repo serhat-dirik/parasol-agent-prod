@@ -186,7 +186,7 @@ leak)
   S=$(python3 -c 'import sys,datetime; print(datetime.datetime.strptime(sys.argv[1], "%a %b %d %H:%M:%S UTC %Y").strftime("%Y-%m-%dT%H:%M:%SZ"))' "$since" 2>/dev/null || echo "")
   [ -n "$S" ] || { note "  the vendor mail is not in the secured inbox: run scripts/assistant-mail.sh send vendor-leak first"; exit 1; }
   title "Secured: the mail guardrail on the mail (config parasol-mail-results), since the mail arrived ($S)"
-  run "oc logs -n gateway-system -l gateway.networking.k8s.io/gateway-name=mcp-gateway --since-time=$S --tail=-1 2>/dev/null | grep -c 'guardrails blocked' || true" | sed 's/^/  tool results withheld by the guardrails: /'
+  run "oc logs -n mcp-system deploy/mcp-gateway --since-time=$S 2>/dev/null | grep -c 'guardrails blocked tool response.*tool=read_message' || true" | sed 's/^/  tool results withheld by the guardrails: /'
   run "oc logs -n parasol-secured -l app=parasol-nemo --since-time=$S --tail=-1 2>/dev/null | grep 'parasol fraud review' || true" | sed 's/^/  /'
   title "Secured: CLM-1028 history (fraud review)"
   tok=$(scripts/agent-token.sh marcus 2>/dev/null || true)
