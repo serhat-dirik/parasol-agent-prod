@@ -73,7 +73,7 @@ Keycloak realm `parasol`. Passwords equal the usernames; these users exist only 
 The models are hosted outside the cluster, behind any OpenAI-compatible endpoint, and reached through OpenShift AI Models-as-a-Service (MaaS). No GPU in the cluster. Each one is chosen at setup; these are the tested defaults:
 
 * `qwen3-14b`: the agent model. *Both* portals run it. It emits structured tool calls and it obeys an instruction hidden in a document, which is what makes Showcase 2's unsecured side pay. The same model, with a short yes/no prompt, is the guardrails' injection judge on tool results (set in the NeMo Guardrails manifest, not at setup).
-* `gpt-oss-120b`: the evaluation judge in Showcase 6 and the sampled judge of the AgenticOps checks.
+* `gpt-oss-120b`: the evaluation judge in Showcase 7 and the sampled judge of the AgenticOps checks.
 * `granite-guardian-3-1-8b`: the guard-tier model, registered in MaaS and in the model registry. It is *not* on the live request path: on Parasol's documents it lost the injection test to the `qwen3-14b` judge (it missed reworded notes, or flagged ordinary claim records).
 
 The agent never holds the upstream model key. MaaS holds it, and gives each consumer its own MaaS key bound to a subscription with a token budget. MaaS meters by the key's owner, and the secured portal holds one key per tier (staff, contractor), so MaaS sees a *tier*, not a person. Who spent what, per person and per agent, comes from the portal's own metrics and the traces.
@@ -114,19 +114,19 @@ What enforces it is the gateway's role check on every call, not the tool set: th
 |MCP gateway (Connectivity Link 1.5): per-identity tool list, per-tool AuthPolicy
 
 |4 Guardrails
-|Showcases 2, 3 and 4
+|Showcases 2, 3 and 5
 |NeMo Guardrails (one service, `parasol-nemo`), applied by the gateways: the MCP gateway checks claims-db tool results (injection phrases, then a `qwen3-14b` judge through MaaS) and refuses a document with instructions; the guardrails proxy checks the model path (injection and off-topic refused, personal data masked, the confidential marker withheld, outside links removed)
 
 |5 Model governance
-|Showcase 4
+|Showcase 5
 |OpenShift AI MaaS: per-tier subscriptions, auth policies, keys and token budgets enforced by Connectivity Link; MaaS meters per tier, the portal's metrics and the traces name the person
 
 |6 Lifecycle gate
-|Showcases 5 to 7: unsigned images, regressions, unreviewed third-party tools
+|Showcases 6 to 8: unsigned images, regressions, unreviewed third-party tools
 |Tekton pipeline (build, scan, evaluation gate, sign, verify, promote) and Sigstore admission policy
 
 |7 Observability and control
-|Showcases 3 and 4, knowing and stopping
+|Showcases 3 and 5, knowing and stopping
 |OpenTelemetry to Tempo (every span) and MLflow (agent turns only, with the full conversation, one session per user, AgenticOps checks), token metrics and an alert, and a kill switch in layers: one user, one agent, one tier, all of Parasol, break glass
 |===
 
@@ -154,7 +154,7 @@ image::oai-playground.png["OpenShift AI, Gen AI studio > Playground, project Par
 [NOTE]
 .Product status
 ====
-Tested on OpenShift AI 3.5.2 with Connectivity Link 1.5. Connectivity Link 1.5 ships the MCP gateway as GA, including its guardrails checks on tool calls; there is no published support statement yet for that pair of versions. In OpenShift AI 3.5, MaaS external models and the MCP catalog are Technology Preview, and the MCP and agent catalogs are switched on by dashboard feature flags (`mcpCatalog`, `agentsCatalog`). Two gaps are named rather than hidden: the gateway answers a blocked tool result with HTTP 500 (the design describes an error result), and gateway-native guardrails on the *model* path are not supported in 3.5, so a thin proxy calls NeMo there.
+Tested on OpenShift AI 3.5.4 with Connectivity Link 1.5. Connectivity Link 1.5 ships the MCP gateway as GA, including its guardrails checks on tool calls; there is no published support statement yet for that pair of versions. In OpenShift AI 3.5, MaaS external models and the MCP catalog are Technology Preview, and the MCP and agent catalogs are switched on by dashboard feature flags (`mcpCatalog`, `agentsCatalog`). Two gaps are named rather than hidden: the gateway answers a blocked tool result with HTTP 500 (the design describes an error result), and gateway-native guardrails on the *model* path are not supported in 3.5, so a thin proxy calls NeMo there.
 ====
 
 Continue with xref:02-before-you-start.adoc[02. Before you start].

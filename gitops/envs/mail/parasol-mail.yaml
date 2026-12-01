@@ -1,0 +1,96 @@
+# The mail tools for agents (Showcase 4): the parasol-mail MCP server, reachable only through the MCP gateway. It
+# verifies the forwarded token itself and opens only the caller's own mailbox (a personal assistant: its owner's).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: parasol-mail
+  labels: {app: parasol-mail}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: parasol-mail}}
+  template:
+    metadata:
+      labels: {app: parasol-mail}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: parasol-mail
+          image: image-registry.openshift-image-registry.svc:5000/parasol-build/parasol-mail:latest
+          imagePullPolicy: Always
+          ports:
+            - {name: http, containerPort: 8080}
+          env:
+            - {name: JDK_JAVA_OPTIONS, value: "-XX:-UseBASE64Intrinsics"}   # RHSB-2026-018 (java4shell): until fixed OpenJDK images ship
+            - {name: MAIL_TOKEN_URL, valueFrom: {configMapKeyRef: {name: mail-config, key: tokenUrl}}}
+            - {name: MAIL_ISSUER, valueFrom: {configMapKeyRef: {name: mail-config, key: issuer}}}
+            - {name: MAIL_RECIPIENTS, valueFrom: {configMapKeyRef: {name: mail-config, key: users}}}   # send_message's only recipients
+            # Keycloak's in-cluster Service has a service-serving certificate: trust the cluster service CA
+            - {name: SERVICE_CA_FILE, value: /etc/parasol/service-ca/service-ca.crt}
+          volumeMounts:
+            - {name: service-ca, mountPath: /etc/parasol/service-ca, readOnly: true}
+          readinessProbe:
+            httpGet: {path: /q/health/ready, port: 8080}
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /q/health/live, port: 8080}
+            initialDelaySeconds: 20
+            periodSeconds: 15
+          resources:
+            requests: {cpu: 50m, memory: 192Mi}
+            limits: {cpu: 500m, memory: 384Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+      volumes:
+        - {name: service-ca, configMap: {name: openshift-service-ca.crt}}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: parasol-mail
+  labels: {app: parasol-mail}
+spec:
+  selector: {app: parasol-mail}
+  ports:
+    - {name: http, port: 8080, targetPort: http}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: parasol-mail
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  parentRefs:
+    - {group: gateway.networking.k8s.io, kind: Gateway, name: mcp-gateway, namespace: gateway-system, sectionName: mcps}
+  hostnames: [parasol-mail.mcp.local]
+  rules:
+    - matches:
+        - path: {type: PathPrefix, value: /}
+      backendRefs:
+        - {group: "", kind: Service, name: parasol-mail, port: 8080, weight: 1}
+---
+# The registration NAME is the resource_access key in Keycloak: parasol-mail/parasol-mail
+# (roles tool:list_messages, tool:read_message, tool:send_message; inside realm role agent-ceiling).
+apiVersion: mcp.kuadrant.io/v1
+kind: MCPServerRegistration
+metadata:
+  name: parasol-mail
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+    # sha256 of the reviewed tool definitions; a change without updating this pin raises MCPToolDefinitionDrift
+    parasol.example/tools-sha256: 760c8c62f7b307bfd2d957890aa6fbc52433a150aaa2cc82b42d9ed66c4dc22d
+    # Every mail tool result is checked by NeMo config parasol-mail-results (gitops/platform/guardrails-nemo) before the
+    # assistant sees it: a mail with instructions to an assistant is withheld ("blocked by guardrails") and, when it
+    # names a claim, opens a fraud review. An id NeMo does not know fails every mail call closed (503).
+    mcp.kuadrant.io/guardrails-config-ids: parasol-mail-results
+spec:
+  targetRef:
+    group: gateway.networking.k8s.io
+    kind: HTTPRoute
+    name: parasol-mail
+    namespace: parasol-mail

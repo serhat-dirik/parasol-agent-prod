@@ -1,0 +1,28 @@
+# The OpenShell gateway is private. Ingress to the gateway pods only on 8080 and only from
+#  (a) OpenShell supervisor pods in workspace namespaces (sandbox logon, relay, logs, policy),
+#  (b) the assistant sign-in proxy (app=assistant-signin in this namespace), the only browser path to exposed sandbox services,
+#  (c) gateway pods themselves (peers, if the StatefulSet is scaled out),
+#  (d) the assistants' memory scan (app=assistant-memory-scan in this namespace, gitops/envs/assistant-secured/memory-scan.yaml).
+# Everything else is denied: other pods (exposed-service Host routing has no caller authentication), the router
+# (no Route), metrics 9090. Kubelet probes on 8081 come from the node. Admin CLI: oc port-forward (pod loopback).
+# The selectors trust pod labels: the admission policies keep them honest (supervisor label only from the gateway
+# in every workspace namespace, vap-agent-pods.yaml; pods in this namespace only from Argo CD-managed workloads and the
+# pinned memory-scan Jobs, vap-openshell-namespace.yaml).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: openshell-gateway-private
+  namespace: openshell
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: openshell, app.kubernetes.io/instance: openshell}
+  policyTypes: [Ingress]
+  ingress:
+  - from:
+    - namespaceSelector: {matchLabels: {openshell.ai/workspace: "true"}}
+      podSelector: {matchLabels: {openshell.ai/boundary-role: supervisor}}
+    - podSelector: {matchLabels: {app: assistant-signin}}
+    - podSelector: {matchLabels: {app: assistant-memory-scan}}
+    - podSelector: {matchLabels: {app.kubernetes.io/name: openshell, app.kubernetes.io/instance: openshell}}
+    ports:
+    - {port: 8080, protocol: TCP}

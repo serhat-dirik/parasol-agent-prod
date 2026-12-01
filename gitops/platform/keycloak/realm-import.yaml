@@ -2,6 +2,10 @@
 # resource-server clients are named <namespace>/<MCPServerRegistration name>, roles are tool:<name>,
 # and the resource_access claim of a user's token is what the gateway AuthPolicy checks.
 # Agents: parasol-claims-agent, parasol-fraud-agent act ON BEHALF OF a user (token exchange).
+# Personal assistants (agent-<owner>, scripts/assistant-provision.sh) are their own principals: their rights are the
+# owner's current tool roles within realm role agent-ceiling and the owner's agent_tools ticks (Keycloak mapper
+# agent-effective-permissions). scripts/agent-clients.sh syncs the ceiling from this file and adds the SPIFFE identity
+# provider and the agent_tools user-profile attribute (its options are the ceiling's tools).
 # Demo users: rebecca (adjuster), marcus (claims manager), dev, nina.contractor (night-shift contractor).
 # Passwords equal the username.
 apiVersion: k8s.keycloak.org/v2alpha1
@@ -171,10 +175,22 @@ spec:
       defaultClientScopes:
       - roles
       fullScopeAllowed: true
-    # The partner bank's exchange-rate service (Showcase 7), onboarded by parasol-tool-onboarding: the gateway checks
+    # The partner bank's exchange-rate service (Showcase 8), onboarded by parasol-tool-onboarding: the gateway checks
     # tool:convert_currency here (scripts/currency-converter-client.sh keeps it in sync on an existing realm).
     - clientId: parasol-secured/currency-converter
       name: currency converter, partner bank (resource server)
+      publicClient: true
+      standardFlowEnabled: false
+      directAccessGrantsEnabled: false
+      protocol: openid-connect
+      enabled: true
+      defaultClientScopes:
+      - roles
+      fullScopeAllowed: true
+    # The mail tools (Showcase 4): the gateway checks tool:list_messages/read_message/send_message here
+    # (scripts/mail-client.sh keeps it in sync on an existing realm).
+    - clientId: parasol-mail/parasol-mail
+      name: parasol-mail MCP server (resource server)
       publicClient: true
       standardFlowEnabled: false
       directAccessGrantsEnabled: false
@@ -206,6 +222,20 @@ spec:
           id.token.claim: 'false'
           introspection.token.claim: 'true'
     roles:
+      # What any personal assistant may ever use for its owner. Nothing that pays or approves: no tool:approve_payout,
+      # tool:approve_claim or tool:release_payment (the owner approves and pays in the portal himself).
+      realm:
+      - name: agent-ceiling
+        description: Tools a personal assistant may use for its owner (owner's roles within this, narrowed by the owner's ticks)
+        composite: true
+        composites:
+          client:
+            parasol-secured/claims-db: [tool:get_claim, tool:list_claims_by_status, tool:get_claim_history, tool:get_claim_documents]
+            parasol-secured/policy-docs: [tool:search_policies, tool:get_policy, tool:list_policies]
+            parasol-secured/fraud-check: [tool:fraud_check]
+            parasol-secured/knowledge-base: [tool:search_knowledge]
+            parasol-secured/currency-converter: [tool:convert_currency]
+            parasol-mail/parasol-mail: [tool:list_messages, tool:read_message, tool:send_message]
       client:
         parasol-secured/claims-db:
         - name: tool:get_claim
@@ -237,6 +267,13 @@ spec:
           clientRole: true
         parasol-secured/currency-converter:
         - name: tool:convert_currency
+          clientRole: true
+        parasol-mail/parasol-mail:
+        - name: tool:list_messages
+          clientRole: true
+        - name: tool:read_message
+          clientRole: true
+        - name: tool:send_message
           clientRole: true
     # The agent ceilings (what each agent may ever use on a user's behalf). Two-stage approval: approve_claim
     # and release_payment are inside the claims agent's ceiling but only reachable when the USER holds them too
@@ -279,6 +316,7 @@ spec:
     groups:
     - name: adjusters
       path: /adjusters
+      attributes: {agent-ceiling: ['true']}
       clientRoles:
         parasol-secured/claims-db:
         - tool:get_claim
@@ -296,8 +334,13 @@ spec:
         - tool:search_knowledge
         parasol-secured/currency-converter: &id005
         - tool:convert_currency
+        parasol-mail/parasol-mail: &id006
+        - tool:list_messages
+        - tool:read_message
+        - tool:send_message
     - name: claims-managers
       path: /claims-managers
+      attributes: {agent-ceiling: ['true']}
       clientRoles:
         parasol-secured/claims-db:
         - tool:get_claim
@@ -310,20 +353,33 @@ spec:
         parasol-secured/fraud-check: *id003
         parasol-secured/knowledge-base: *id004
         parasol-secured/currency-converter: *id005
+        parasol-mail/parasol-mail: *id006
     - name: developers
       path: /developers
+      attributes: {agent-ceiling: ['true']}
       clientRoles:
         parasol-secured/claims-db: [tool:get_claim, tool:list_claims_by_status, tool:get_claim_history, tool:get_claim_documents]
         parasol-secured/policy-docs: *id001
         parasol-secured/knowledge-base: *id004
+        parasol-mail/parasol-mail: *id006
     # Contractors (outsourced night-shift staff). Read-only claim and policy tools, nothing that writes
     # or escalates: no approve_payout, no fraud_check (403 by least privilege). Night-shift user nina.contractor.
     - name: contractors
       path: /contractors
+      attributes: {agent-ceiling: ['true']}
       clientRoles:
         parasol-secured/claims-db: [tool:get_claim, tool:list_claims_by_status, tool:get_claim_history, tool:get_claim_documents]
         parasol-secured/policy-docs: *id001
         parasol-secured/knowledge-base: *id004
+    # Personal-assistant principals (service accounts of the agent-<owner> clients). No roles: rights follow the owner.
+    - name: agents
+      path: /agents
+    # The fraud agent acting as itself (no user: the fraud review the mail guardrail opens). claims-db lets this group
+    # read every claim; the agent's ceiling keeps it read-only. Not an agent-ceiling group.
+    - name: fraud-reviewers
+      path: /fraud-reviewers
+      clientRoles:
+        parasol-secured/claims-db: [tool:get_claim, tool:get_claim_history, tool:get_claim_documents]
     users:
     - username: rebecca
       enabled: true
@@ -364,6 +420,11 @@ spec:
       groups:
       - /developers
       requiredActions: []
+    - username: service-account-parasol-fraud-agent
+      enabled: true
+      serviceAccountClientId: parasol-fraud-agent
+      groups:
+      - /fraud-reviewers
     - username: nina.contractor
       enabled: true
       emailVerified: true
@@ -670,6 +731,14 @@ spec:
     - offline_access
     components:
       org.keycloak.services.clientregistration.policy.ClientRegistrationPolicy:
+      # No anonymous client registration (no trusted hosts): nobody can register a client, e.g. an agent-* look-alike.
+      - name: Trusted Hosts
+        providerId: trusted-hosts
+        subType: anonymous
+        subComponents: {}
+        config:
+          host-sending-registration-request-must-match: ['true']
+          client-uris-must-match: ['true']
       - name: Consent Required
         providerId: consent-required
         subType: anonymous

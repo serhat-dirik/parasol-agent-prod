@@ -341,7 +341,7 @@ Each control writes its own record with the same keys. Follow them from the payo
 scripts/evidence/showcase1.sh release
 ----
 +
-What you should see: the same `sha256:...` digest three times, as `PROMOTED_DIGEST` of the release run (with `EVAL_GATE passed`), as `promoted-digest` on `env-secured`, and as the running portal's `image`; then `policy.rhtas.com/include=true` and the `ClusterImagePolicy` `parasol-portal-must-be-signed` with its accepted signer. What ran is what was built, evaluated and signed; admission refuses anything else (xref:07-showcase5-supply-chain.adoc[07. Showcase 5: Supply chain, signing and admission]).
+What you should see: the same `sha256:...` digest three times, as `PROMOTED_DIGEST` of the release run (with `EVAL_GATE passed`), as `promoted-digest` on `env-secured`, and as the running portal's `image`; then `policy.rhtas.com/include=true` and the `ClusterImagePolicy` `parasol-portal-must-be-signed` with its accepted signer. What ran is what was built, evaluated and signed; admission refuses anything else (xref:08-showcase6-supply-chain.adoc[08. Showcase 6: Supply chain, signing and admission]).
 
 . *With which prompt.* The prompt the release pinned against the prompt the portal runs:
 +
@@ -366,7 +366,7 @@ image::sc-argo-env-secured-promote.png["Argo CD, application env-secured, Summar
 
 . *Which evaluated version.* Select the *MLflow* tab, experiment `parasol-agent-eval`, *Agent versions*, the version named in the annotation `agent-version`.
 +
-What you should see: `eval_gate` `passed`, an `eval_score` at or above 0.95 (0.97 in the tested runs), the `eval_run_id` of the golden-set evaluation, and as parameters the same `prompt_sha256`, the tool policy sha256, the model and the portal image digest (xref:08-showcase6-eval-gate.adoc[08. Showcase 6: The evaluation gate]).
+What you should see: `eval_gate` `passed`, an `eval_score` at or above 0.95 (0.97 in the tested runs), the `eval_run_id` of the golden-set evaluation, and as parameters the same `prompt_sha256`, the tool policy sha256, the model and the portal image digest (xref:09-showcase7-eval-gate.adoc[09. Showcase 7: The evaluation gate]).
 +
 image::s1-mlflow-agent-version.png["MLflow, experiment parasol-agent-eval, agent version parasol-claims-agent 1.0.0 (production): evaluation passed, score 0.97, source run production-prompt, parameters model qwen3-14b, the portal image digest and the prompt reference"]
 

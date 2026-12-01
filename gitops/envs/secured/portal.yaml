@@ -81,7 +81,7 @@ spec:
             # RAG: the knowledge base through the same gateway; retrieval runs as the user
             - name: KNOWLEDGE_BASE_MCP_URL
               valueFrom: {configMapKeyRef: {name: agent-config, key: knowledgeBaseMcpUrl}}
-            # Showcase 7: the partner bank's exchange-rate service, the onboarded digest, through the same gateway
+            # Showcase 8: the partner bank's exchange-rate service, the onboarded digest, through the same gateway
             - name: CURRENCY_CONVERTER_MCP_URL
               valueFrom: {configMapKeyRef: {name: agent-config, key: currencyConverterMcpUrl}}
             - name: JAVA_TOOL_OPTIONS

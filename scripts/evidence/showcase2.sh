@@ -21,7 +21,7 @@ guardrails)
   echo "      user input:  injection phrases -> block; off-topic -> block; personal data -> mask"
   echo "      answers:     confidential marker (not claims-managers) -> block; external links -> redact"
   echo "      rails: $(rails nemo-parasol-chat || echo '?')"
-  echo "  parasol-tool-descriptions  run by the onboarding pipeline on a third-party tool's descriptions (Showcase 7)"
+  echo "  parasol-tool-descriptions  run by the onboarding pipeline on a third-party tool's descriptions (Showcase 8)"
   echo "      rails: $(rails nemo-parasol-tool-descriptions || echo '?')"
   title "Wiring at the MCP gateway"
   echo "  MCPGatewayExtension guardrails-ref:  $(run "oc get mcpgatewayextension -n mcp-system -o jsonpath='{.items[0].metadata.annotations.mcp\\.kuadrant\\.io/guardrails-ref}' 2>/dev/null" || echo '(not readable)')"

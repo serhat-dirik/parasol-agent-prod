@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Idempotent: the partner bank's exchange-rate service (Showcase 7) as a resource server in realm 'parasol'.
+# Idempotent: the partner bank's exchange-rate service (Showcase 8) as a resource server in realm 'parasol'.
 # Client parasol-secured/currency-converter with role tool:convert_currency, granted to adjusters and claims-managers
 # (contractors and developers do not convert settlement amounts). Runs before scripts/agent-clients.sh, which puts the
 # tool in the claims agent's ceiling. Mirrored into gitops/platform/keycloak/realm-import.yaml.

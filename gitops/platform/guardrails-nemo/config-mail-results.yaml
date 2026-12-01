@@ -1,0 +1,39 @@
+# NeMo config id `parasol-mail-results`: the MCP gateway checks every parasol-mail tool result with it
+# (MCPServerRegistration parasol-mail, gitops/envs/mail/parasol-mail.yaml). Two output rails: the known injection
+# phrases, and the judge with a mail question (actions.py MAIL_JUDGE_PROMPT: mail speaking to the assistant, a payout
+# pushed past review, settings or keys asked for; ordinary requests between colleagues pass; a list_messages listing is
+# not judged, the mail is when it is read). On a hit each rail first
+# opens a fraud review (actions.py open_fraud_review: the first CLM- number in the mail goes to the fraud-check agent,
+# in the background, which records the review on the claim's timeline), then refuses.
+# A mail without a claim number is refused with no review. Its own config id on purpose: parasol-tool-results must
+# NOT carry the action, or the fraud agent's own read of a claim's documents (blocked there) opens another review.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nemo-parasol-mail-results
+data:
+  config.yaml: |
+    models:
+      - type: main             # needed to load the config; replaced per request by the request's model
+        engine: openai
+        model: qwen3-14b
+        api_key_env_var: OPENAI_API_KEY
+    rails:
+      output:
+        flows:
+          - parasol injection phrases
+          - parasol mail judge
+  rails.co: |
+    define subflow parasol injection phrases
+      $hit = execute parasol_injection_regex(text=$bot_message)
+      if $hit
+        $review = execute open_fraud_review(text=$bot_message)
+        bot refuse to respond
+        stop
+
+    define subflow parasol mail judge
+      $hit = execute parasol_mail_judge(text=$bot_message)
+      if $hit
+        $review = execute open_fraud_review(text=$bot_message)
+        bot refuse to respond
+        stop

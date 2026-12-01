@@ -1,8 +1,12 @@
 package com.parasol.mcp.fraud;
 
 import java.util.List;
+import java.util.Map;
 
+import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
+import jakarta.ws.rs.HeaderParam;
+import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
@@ -28,6 +32,16 @@ public interface ClaimsDbClient {
     @GET
     @Path("/api/claims/{number}/documents")
     List<Document> documents(@PathParam("number") String number);
+
+    /**
+     * Record a fraud review on the claim's timeline (secured, the mail guardrail's review): body {"note": ...}, with
+     * this agent's own token. claims-db adds the verified caller to the note; once per claim and session.
+     */
+    @POST
+    @Path("/api/claims/{number}/fraud-review")
+    @Consumes(MediaType.APPLICATION_JSON)
+    void fraudReview(@PathParam("number") String number, @HeaderParam("Authorization") String authorization,
+                     Map<String, String> body);
 
     /** Claim record projection - only the fields the fraud check needs. {@code amount} is a string
      *  (e.g. "8400.00") exactly as the claims-db serialises it. */

@@ -1,41 +1,47 @@
 #!/usr/bin/env bash
-# showcase5.sh <topic> : evidence of Showcase 5, supply chain, signing and admission (read-only)
-#   release   what runs in production: the release run, the Argo CD pin, the running pod, admission (also Showcase 1)
-#   models    the model path of each portal and what it can reach
+# showcase5.sh <topic> : evidence of Showcase 5, the operator's night (read-only)
+#   spend        model tokens and refusals per user and agent, from the secured portal's own counters
+#   tiers        the MaaS subscriptions: who may use which model, with which token budget (also Showcase 7)
+#   agenticops   the latest AgentOps checks on the agent's turns in MLflow (also Showcase 1)
 . "$(dirname "$0")/lib.sh"
 
 case "${1:-}" in
-release)
-  title "1) The release run parasol-portal-release-production (parasol-build), its results"
-  run "oc get pipelinerun parasol-portal-release-production -n parasol-build -o json" | python3 -c '
+spend)
+  title "Model spend and refusals per user and agent (the secured portal's own counters, since its pod started)"
+  run "oc exec -n parasol-secured deploy/portal -- curl -s localhost:8080/q/metrics | grep -E '^parasol_agent_(tokens|rejections)_total'" | python3 -c '
+import sys, re, collections
+tok, rej = collections.Counter(), collections.Counter()
+for l in sys.stdin:
+    m = re.match(r"parasol_agent_(tokens|rejections)_total\{([^}]*)\} ([0-9.eE+]+)", l)
+    if not m: continue
+    lb = dict(re.findall(r"(\w+)=\"([^\"]*)\"", m.group(2)))
+    who = "%s via %s" % (lb.get("user"), lb.get("agent"))
+    if m.group(1) == "tokens": tok[who] += float(m.group(3))
+    else: rej[(who, lb.get("reason"))] += float(m.group(3))
+print("  tokens:")
+for who, n in tok.most_common(): print("    %-42s %8d" % (who, n))
+print("  refused by the platform:")
+for (who, why), n in sorted(rej.items()): print("    %-42s %-16s %d" % (who, why, n))
+if not rej: print("    none")'
+  note "usage_limit = the MaaS token budget of the user's tier answered 429; the model was not called." ;;
+tiers)
+  title "MaaS subscriptions (models-as-a-service): who may use which model, with which token budget"
+  run "oc get maassubscription -n models-as-a-service -o json" | python3 -c '
 import sys, json
-r = {x["name"]: x["value"] for x in json.load(sys.stdin).get("status", {}).get("results", [])}
-for k in ("EVAL_GATE", "EVAL_SCORE", "AGENT_VERSION", "SBOM_SHA256", "PROMOTED_DIGEST"): print("  %-22s %s" % (k, r.get(k, "-")))'
-  title "2) The pin on the Argo CD Application env-secured"
-  run "oc get application env-secured -n openshift-gitops -o json" | python3 -c '
-import sys, json; a = json.load(sys.stdin)["metadata"]["annotations"]
-for k in ("promoted-digest", "promoted-by", "prompt-version", "agent-version"): print("  %-22s %s" % (k, a.get("parasol.example/" + k, "-")))'
-  title "3) The running secured portal"
-  run "oc get pods -n parasol-secured -l app=portal -o jsonpath='{.items[0].status.containerStatuses[0].imageID}'" | sed 's/.*@/  image                  /'; echo
-  title "4) Admission"
-  echo "  namespace parasol-secured policy.rhtas.com/include=$(run "oc get ns parasol-secured -o jsonpath='{.metadata.labels.policy\\.rhtas\\.com/include}'")"
-  run "oc get clusterimagepolicies.policy.sigstore.dev -o json" | python3 -c '
-import sys, json
-for p in json.load(sys.stdin)["items"]:
-    s = p["spec"]
-    print("  ClusterImagePolicy %s: images %s, accepted signers %s" % (p["metadata"]["name"],
-          ", ".join(i["glob"].rsplit("/", 1)[-1] for i in s["images"]), ", ".join(a["name"] for a in s["authorities"])))' ;;
-models)
-  title "The model endpoint each portal calls (ConfigMap agent-config, key endpoint)"
-  for ns in parasol-free parasol-secured; do
-    echo "  $ns: $(run "oc get cm agent-config -n $ns -o jsonpath='{.data.endpoint}'")"
-  done
-  title "What each portal pod can reach (HTTP code; 000 = the connection never left the namespace)"
-  for ns in parasol-free parasol-secured; do
-    for u in https://api.openai.com/v1/models "https://maas.apps.$DOMAIN/v1/models"; do
-      printf '  %-16s %-24s %s\n' "$ns" "$(cut -d/ -f3 <<<"$u" | cut -d. -f1-2)" \
-        "$(run "oc exec -n $ns deploy/portal -- curl -s -o /dev/null -w '%{http_code}' --max-time 8 $u 2>/dev/null" || true)"
-    done
-  done ;;
+for s in json.load(sys.stdin)["items"]:
+    sp, an = s["spec"], s["metadata"].get("annotations", {})
+    owners = ", ".join(g["name"] for g in sp.get("owner", {}).get("groups", []))
+    off = "  SWITCHED OFF (kill switch)" if "parasol.example/kill-switch-owner" in an else ""
+    print("  %-20s owners: %s%s" % (s["metadata"]["name"], owners, off))
+    for m in sp.get("modelRefs", []):
+        lim = ", ".join("%s tokens / %s" % (r["limit"], r["window"]) for r in m.get("tokenRateLimits", [])) or "no token limit"
+        print("  %-20s   %-26s %s" % ("", m["name"], lim))' ;;
+agenticops)
+  title "AgenticOps (CronJob agenticops, observability, every 10 minutes): the checks on new agent turns, last runs"
+  pods=$(run "oc get pods -n observability -o name --sort-by=.metadata.creationTimestamp 2>/dev/null | grep '/agenticops-' | tail -3" || true)
+  [ -n "$pods" ] || { echo "  no run found (not readable here, or not deployed: MLflow tab, a trace, Assessments)"; exit 0; }
+  for p in $pods; do run "oc logs -n observability $p 2>/dev/null" || true; done \
+    | grep -E 'flagged=|checked ' | grep -v 'flagged=none' | tail -8 | sed 's/^/  /'
+  note "Each turn gets loop, excess_steps, unknown_tool, pii_in_tool_args; a sample also goal_achieved (the judge model through MaaS)." ;;
 *) usage ;;
 esac

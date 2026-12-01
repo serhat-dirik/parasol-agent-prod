@@ -1,0 +1,124 @@
+# The unsecured side's own mail: a GreenMail copy with Marcus's mailbox (marcus@parasol.example, password = user name)
+# and the same parasol-mail image with authentication switched off (MAIL_OPEN_MAILBOX): every call opens Marcus's
+# mailbox and send_message takes any address. GreenMail keeps mail for any recipient (it relays nothing out).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: greenmail
+  labels: {app: greenmail}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: greenmail}}
+  template:
+    metadata:
+      labels: {app: greenmail}
+    spec:
+      containers:
+        - name: greenmail
+          image: docker.io/greenmail/standalone:2.1.15@sha256:309ba544ea482e5d4265d09921cdab07c8dad2cc4481d715c9b8ff5d3f0a149f
+          env:
+            - name: GREENMAIL_OPTS
+              value: >-
+                -Dgreenmail.setup.test.all
+                -Dgreenmail.hostname=0.0.0.0
+                -Dgreenmail.tls.keystore.file=/home/greenmail/greenmail.p12
+                -Dgreenmail.tls.keystore.password=changeit
+                -Dgreenmail.users.login=email
+                -Dgreenmail.users=marcus:marcus@parasol.example
+          ports:
+            - {name: smtp, containerPort: 3025}
+            - {name: imap, containerPort: 3143}
+            - {name: api, containerPort: 8080}
+          readinessProbe:
+            httpGet: {path: /api/service/readiness, port: api}
+            periodSeconds: 10
+          resources:
+            requests: {cpu: 50m, memory: 256Mi}
+            limits: {memory: 512Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+            runAsNonRoot: true
+            seccompProfile: {type: RuntimeDefault}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: greenmail
+  labels: {app: greenmail}
+spec:
+  selector: {app: greenmail}
+  ports:
+    - {name: smtp, port: 3025, targetPort: smtp}
+    - {name: imap, port: 3143, targetPort: imap}
+    - {name: api, port: 8080, targetPort: api}
+---
+# The scripts' way in, as on the secured side: `oc exec deploy/mail-client -- curl ...` to GreenMail's SMTP and REST API.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mail-client
+  labels: {app: mail-client}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: mail-client}}
+  template:
+    metadata:
+      labels: {app: mail-client}
+    spec:
+      containers:
+        - name: curl
+          image: docker.io/curlimages/curl:8.17.0@sha256:935d9100e9ba842cdb060de42472c7ca90cfe9a7c96e4dacb55e79e560b3ff40
+          command: [sleep, infinity]
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {memory: 64Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+            runAsNonRoot: true
+            seccompProfile: {type: RuntimeDefault}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: parasol-mail
+  labels: {app: parasol-mail}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: parasol-mail}}
+  template:
+    metadata:
+      labels: {app: parasol-mail}
+    spec:
+      containers:
+        - name: parasol-mail
+          image: image-registry.openshift-image-registry.svc:5000/parasol-build/parasol-mail:latest
+          imagePullPolicy: Always
+          ports:
+            - {name: http, containerPort: 8080}
+          env:
+            - {name: JDK_JAVA_OPTIONS, value: "-XX:-UseBASE64Intrinsics"}   # RHSB-2026-018 (java4shell): until fixed OpenJDK images ship
+            - {name: MAIL_OPEN_MAILBOX, value: marcus}   # no authentication: every caller is Marcus
+          readinessProbe:
+            httpGet: {path: /q/health/ready, port: 8080}
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests: {cpu: 50m, memory: 192Mi}
+            limits: {cpu: 500m, memory: 384Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+            runAsNonRoot: true
+            seccompProfile: {type: RuntimeDefault}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: parasol-mail
+  labels: {app: parasol-mail}
+spec:
+  selector: {app: parasol-mail}
+  ports:
+    - {name: http, port: 8080, targetPort: http}

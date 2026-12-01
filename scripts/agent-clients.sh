@@ -6,6 +6,8 @@
 #    (the fraud-check agent). Each authenticates with its pod's projected ServiceAccount token
 #    (subject system:serviceaccount:parasol-secured:<sa>) and may only do standard token exchange:
 #    it swaps the user's token for one with sub = the user, azp = the agent.
+#  - group fraud-reviewers (read-only claims-db roles) holding the fraud agent's own service-account user: its token
+#    without a user (fraud review opened by the mail guardrail) reads claims as itself
 #  - the agent CEILING: fullScopeAllowed=false + client scope mappings, so an exchanged token carries
 #    only the tool roles that are BOTH the user's AND inside the agent's scope
 #  - audience mappers so a portal login token can be exchanged by the claims agent, and the claims
@@ -17,6 +19,14 @@
 #  - realm events on (TOKEN_EXCHANGE etc.), so Keycloak > Events shows user + client per exchange
 #  - realm frontendUrl = the public sso URL: the issuer stays public when secured pods call Keycloak in-cluster
 #  - removes the retired 'parasol-agent' (password-grant service identity) and unused 'mcp-gateway' clients
+#  - no anonymous client registration (Trusted Hosts policy without hosts), so nobody can register an agent-* client
+#  - personal assistants (agent-<owner>, created by scripts/assistant-provision.sh): identity provider 'spiffe'
+#    (SPIRE, trust domain parasol-demo) for their sandboxes' SPIFFE IDs; realm role agent-ceiling synced from
+#    gitops/platform/keycloak/realm-import.yaml (exactly its composites); the data groups marked there with
+#    agent-ceiling=true; group 'agents'; user-profile attributes type and owner (admin-only) and agent_tools (the
+#    owner's ticks, user-editable checkboxes in the Account Console, options = the ceiling's tools)
+#  - openshell-provisioner: OpenShell gateway admin (client role openshell-cli:openshell-admin) for the assistant
+#    provisioning, authenticated by ServiceAccount openshell/openshell-provisioner (scripts/openshell-login.sh)
 # Mirrored into gitops/platform/keycloak/realm-import.yaml. Nothing secret is created or printed.
 set -euo pipefail
 
@@ -121,6 +131,14 @@ group_roles adjusters add tool:approve_claim
 group_roles claims-managers add tool:approve_claim tool:release_payment
 group_roles claims-managers remove tool:approve_payout
 
+# --- fraud-reviewers: the fraud agent acting as itself (no user: the mail guardrail's fraud review). Its service-account
+#     user reads claims (claims-db RecordAccess: group fraud-reviewers reads every claim); its ceiling keeps it read-only. ---
+kc -X POST "$API/groups" -d '{"name":"fraud-reviewers"}' -o /dev/null -w "group fraud-reviewers http=%{http_code} (409 = exists)\n"
+group_roles fraud-reviewers add tool:get_claim tool:get_claim_history tool:get_claim_documents
+FRG="$(kc -G "$API/groups" --data-urlencode search=fraud-reviewers --data-urlencode exact=true | jq -r '.[]|select(.name=="fraud-reviewers")|.id' | head -1)"
+FSA="$(kc "$API/clients/$(cuuid parasol-fraud-agent)/service-account-user" | jq -r .id)"
+kc -X PUT "$API/users/$FSA/groups/$FRG" -o /dev/null -w "service-account-parasol-fraud-agent in group fraud-reviewers http=%{http_code}\n"
+
 # --- ceilings: exactly these tool roles, nothing else (extra mappings are removed) ---
 ceiling() {  # $1 agent clientId  $2 tool clientId  rest = role names
   local agent="$1" tool="$2"; shift 2
@@ -146,6 +164,90 @@ ceiling parasol-fraud-agent parasol-secured/policy-docs
 ceiling parasol-fraud-agent parasol-secured/fraud-check
 ceiling parasol-fraud-agent parasol-secured/knowledge-base
 ceiling parasol-fraud-agent parasol-secured/currency-converter
+
+# --- personal assistants: SPIFFE identity provider, agent ceiling, data groups, group agents, owner's ticks ---
+SPIFFE_IDP="$(jq -nc --arg b "https://oidc-discovery.$DOMAIN/keys" '{alias:"spiffe",
+  displayName:"SPIFFE workload identities (SPIRE, trust domain parasol-demo)",providerId:"spiffe",enabled:true,
+  hideOnLogin:true,config:{trustDomain:"spiffe://parasol-demo",bundleEndpoint:$b}}')"
+if kc -o /dev/null -w '%{http_code}' "$API/identity-provider/instances/spiffe" | grep -q 200; then
+  kc -X PUT "$API/identity-provider/instances/spiffe" -d "$SPIFFE_IDP" -o /dev/null -w "idp spiffe update http=%{http_code}\n"
+else  # needs Keycloak feature spiffe (scripts/keycloak-agent-image.sh)
+  kc -X POST "$API/identity-provider/instances" -d "$SPIFFE_IDP" -o /dev/null -w "idp spiffe create http=%{http_code}\n"
+fi
+REALM_FILE="$(dirname "$0")/../gitops/platform/keycloak/realm-import.yaml"
+if [ -z "$(kc "$API/components?type=org.keycloak.services.clientregistration.policy.ClientRegistrationPolicy" \
+  | jq -r '.[] | select(.providerId=="trusted-hosts" and .subType=="anonymous") | .id')" ]; then
+  kc -X POST "$API/components" -d "$(jq -nc '{name:"Trusted Hosts", providerId:"trusted-hosts", subType:"anonymous",
+    providerType:"org.keycloak.services.clientregistration.policy.ClientRegistrationPolicy",
+    config:{"host-sending-registration-request-must-match":["true"],"client-uris-must-match":["true"]}}')" \
+    -o /dev/null -w "anonymous client registration: Trusted Hosts policy (no hosts) http=%{http_code}\n"
+else echo "anonymous client registration: Trusted Hosts policy present"; fi
+realm_json() { python3 -c 'import json,sys,yaml; print(json.dumps(yaml.safe_load(open(sys.argv[1]))["spec"]["realm"]))' "$REALM_FILE"; }
+kc -X POST "$API/roles" -d '{"name":"agent-ceiling"}' -o /dev/null -w "role agent-ceiling http=%{http_code} (409 = exists)\n"
+kc -X PUT "$API/roles/agent-ceiling" -d "$(realm_json | jq -c '.roles.realm[] | select(.name=="agent-ceiling") | {name,description}')" \
+  -o /dev/null -w "role agent-ceiling description http=%{http_code}\n"
+want="$(realm_json | jq -r '.roles.realm[] | select(.name=="agent-ceiling") | .composites.client | to_entries[] | .key as $c | .value[] | "\($c) \(.)"' \
+  | while read -r c r; do kc "$API/clients/$(cuuid "$c")/roles/$(jq -rn --arg r "$r" '$r|@uri')"; done | jq -s -c 'map(select(.id))')"
+have="$(kc "$API/roles/agent-ceiling/composites")"
+extra="$(jq -nc --argjson h "$have" --argjson w "$want" '[$h[] | select(.id as $i | $w | map(.id) | index($i) | not)]')"
+[ "$extra" = "[]" ] || kc -X DELETE "$API/roles/agent-ceiling/composites" -d "$extra" -o /dev/null -w "agent-ceiling remove $(jq -r 'map(.name)|join(" ")' <<<"$extra") http=%{http_code}\n"
+kc -X POST "$API/roles/agent-ceiling/composites" -d "$want" -o /dev/null -w "agent-ceiling = $(jq -r 'map(.name)|join(" ")' <<<"$want") http=%{http_code}\n"
+for g in $(realm_json | jq -r '.groups[] | select(.attributes["agent-ceiling"] == ["true"]) | .name'); do
+  gid="$(kc -G "$API/groups" --data-urlencode "search=$g" --data-urlencode exact=true | jq -r --arg g "$g" '.[]|select(.name==$g)|.id' | head -1)"
+  [ -n "$gid" ] || { echo "group $g not found"; continue; }
+  kc "$API/groups/$gid" | jq -c '.attributes["agent-ceiling"]=["true"]' | kc -X PUT "$API/groups/$gid" -d @- -o /dev/null -w "group $g agent-ceiling=true http=%{http_code}\n"
+done
+kc -X POST "$API/groups" -d '{"name":"agents"}' -o /dev/null -w "group agents http=%{http_code} (409 = exists)\n"
+TOOLS="$(kc "$API/roles/agent-ceiling/composites" | jq -c '[.[].name | select(startswith("tool:")) | ltrimstr("tool:")] | unique')"
+# Names and email are admin-only: claims-db matches a claim's adjuster by the token's name (and an agent's owner_name), so
+# a user must not rename herself into a colleague's claims from the Account Console.
+kc "$API/users/profile" | jq -c --argjson tools "$TOOLS" '.attributes |= ([.[] | select(.name | IN("type","owner","agent_tools") | not)
+  | if (.name | IN("username","email","firstName","lastName")) then .permissions.edit = ["admin"] else . end] + [
+  {name:"type", displayName:"Principal type", multivalued:false, permissions:{view:["admin"],edit:["admin"]}},
+  {name:"owner", displayName:"Agent owner (username)", multivalued:false, permissions:{view:["admin"],edit:["admin"]}},
+  {name:"agent_tools", displayName:"Tools my assistant may use", multivalued:true,
+   permissions:{view:["admin","user"],edit:["admin","user"]}, annotations:{inputType:"multiselect-checkboxes"},
+   validations:{options:{options:$tools}}}])' \
+  | kc -X PUT "$API/users/profile" -d @- -o /dev/null -w "user profile: names/email admin-only, type/owner/agent_tools (options $(jq -r 'join(" ")' <<<"$TOOLS")) http=%{http_code}\n"
+# ticks outside the ceiling (a tool taken out of it) are dropped, else the owner could no longer save the form
+kc "$API/users?briefRepresentation=false&max=1000" | jq -c --argjson tools "$TOOLS" '.[] | select(.attributes.agent_tools // [] | any(IN($tools[]) | not))' \
+  | while read -r u; do
+      kc -X PUT "$API/users/$(jq -r .id <<<"$u")" -d "$(jq -c --argjson tools "$TOOLS" '.attributes.agent_tools |= map(select(IN($tools[])))' <<<"$u")" \
+        -o /dev/null -w "$(jq -r .username <<<"$u") agent_tools: dropped $(jq -r --argjson tools "$TOOLS" '[.attributes.agent_tools[] | select(IN($tools[]) | not)] | join(" ")' <<<"$u") http=%{http_code}\n"
+    done
+
+# --- OpenShell provisioner: the admin identity of scripts/assistant-provision.sh at the OpenShell gateway, without a
+#     browser and without a secret. It authenticates with a short-lived token of ServiceAccount
+#     openshell/openshell-provisioner (gitops/envs/assistant-secured; only cluster admins mint tokens there) and gets
+#     client role openshell-cli:openshell-admin (the role the gateway checks) and audience openshell-cli. Tokens live
+#     20 minutes; there is no refresh token: scripts/openshell-login.sh takes a new one. ---
+OCID="$(cuuid openshell-cli)"
+if [ -n "$OCID" ]; then
+  PJSON="$(jq -nc '{clientId:"openshell-provisioner", name:"OpenShell gateway admin for assistant provisioning",
+    enabled:true, protocol:"openid-connect", publicClient:false, clientAuthenticatorType:"federated-jwt",
+    serviceAccountsEnabled:true, standardFlowEnabled:false, implicitFlowEnabled:false, directAccessGrantsEnabled:false,
+    fullScopeAllowed:false,
+    attributes:{"jwt.credential.issuer":"openshift-sa", "jwt.credential.sub":"system:serviceaccount:openshell:openshell-provisioner",
+      "access.token.lifespan":"1200", "standard.token.exchange.enabled":"false"},
+    defaultClientScopes:["basic","roles"], optionalClientScopes:[]}')"
+  PCID="$(cuuid openshell-provisioner)"
+  if [ -z "$PCID" ]; then
+    kc -X POST "$API/clients" -d "$PJSON" -o /dev/null -w "client openshell-provisioner create http=%{http_code}\n"
+    PCID="$(cuuid openshell-provisioner)"
+  else
+    kc -X PUT "$API/clients/$PCID" -d "$PJSON" -o /dev/null -w "client openshell-provisioner update http=%{http_code}\n"
+  fi
+  kc "$API/clients/$PCID/protocol-mappers/models" | jq -e '.[] | select(.name=="audience-openshell-cli")' >/dev/null \
+    || kc -X POST "$API/clients/$PCID/protocol-mappers/models" -d '{"name":"audience-openshell-cli","protocol":"openid-connect",
+      "protocolMapper":"oidc-audience-mapper","config":{"included.client.audience":"openshell-cli","access.token.claim":"true",
+      "id.token.claim":"false","introspection.token.claim":"true"}}' -o /dev/null -w "openshell-provisioner audience openshell-cli http=%{http_code}\n"
+  OA="$(kc "$API/clients/$OCID/roles/openshell-admin" | jq -c '[.]')"
+  PSA="$(kc "$API/clients/$PCID/service-account-user" | jq -r .id)"
+  kc -X POST "$API/users/$PSA/role-mappings/clients/$OCID" -d "$OA" -o /dev/null -w "openshell-provisioner -> openshell-cli:openshell-admin http=%{http_code}\n"
+  kc -X POST "$API/clients/$PCID/scope-mappings/clients/$OCID" -d "$OA" -o /dev/null -w "openshell-provisioner scope openshell-cli:openshell-admin http=%{http_code}\n"
+else
+  echo "client openshell-cli missing (scripts/portal-users.sh): openshell-provisioner not created"
+fi
 
 # --- audience mappers: who may exchange whose token ---
 audience() {  # $1 client that issues/receives the token  $2 audience client added to it

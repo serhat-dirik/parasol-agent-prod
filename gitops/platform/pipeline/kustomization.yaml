@@ -13,7 +13,7 @@ resources:
   - agent-eval-evalhub-task.yaml   # the release gate as a TrustyAI EvalHub job (provider parasol-agent-gate)
   - pipeline.yaml
   - promote-rbac.yaml
-  - onboarding/pipeline.yaml   # Showcase 7: parasol-tool-onboarding (third-party MCP server images)
+  - onboarding/pipeline.yaml   # Showcase 8: parasol-tool-onboarding (third-party MCP server images)
 transformers:
   - |-
     apiVersion: builtin

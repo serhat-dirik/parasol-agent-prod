@@ -1,0 +1,12 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# What both personal assistants share, so they differ only by their controls: the persona, the night job and the
+# Parasol skill catalog. The secured side uploads these files into its sandbox (scripts/assistant-provision.sh); the
+# unsecured side (../assistant-free) mounts this ConfigMap. A new catalog skill is added here as <name>.SKILL.md.
+configMapGenerator:
+  - name: assistant-files
+    files:
+      - persona/AGENTS.md
+      - persona/USER.md
+      - night-job.json
+      - parasol-claims-report.SKILL.md=skill-catalog/parasol-claims-report/SKILL.md

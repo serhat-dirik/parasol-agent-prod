@@ -1,0 +1,31 @@
+# Showcase 4: Marcus's assistant, unsecured (namespace parasol-assistant-free). The model key Secret assistant-model
+# comes from scripts/assistant-free-key.sh (bootstrap.sh).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: env-assistant-free
+  namespace: openshift-gitops
+  annotations:
+    argocd.argoproj.io/sync-wave: "6"
+spec:
+  project: parasol
+  destination: {server: https://kubernetes.default.svc, namespace: parasol-assistant-free}
+  source:
+    repoURL: ${REPO_URL}
+    targetRevision: ${REPO_REVISION}
+    path: gitops/envs/assistant-free
+    kustomize:
+      patches:
+        - target: {kind: ConfigMap, name: assistant-env}
+          patch: |-
+            - op: replace
+              path: /data/PUBLIC_ORIGIN
+              value: https://assistant-marcus-free.apps.${CLUSTER_DOMAIN}
+        - target: {kind: Route, name: assistant-marcus-free}
+          patch: |-
+            - op: replace
+              path: /spec/host
+              value: assistant-marcus-free.apps.${CLUSTER_DOMAIN}
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+    syncOptions: [CreateNamespace=true]

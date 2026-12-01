@@ -7,7 +7,8 @@
 #   parasol-portal-release-candidate-shortened  the shortened candidate prompt (prompt alias candidate):
 #                                               gate fails (below 0.95), promote is skipped
 # Idempotent: an existing run is kept, except a production run that did not promote what env-secured pins
-# (not Succeeded, no PROMOTED_DIGEST, or a digest other than the pin): that one is re-run.
+# (not Succeeded, no PROMOTED_DIGEST, or a digest other than the pin) and a candidate run without a gate verdict
+# (its evaluation failed): those are re-run.
 # Usage: [RERUN=1] scripts/pipeline-runs.sh [--wait]     (~20-30 min per run; both run in parallel)
 #   RERUN=1 re-runs both (after a change to the eval, the golden set or the pipeline)
 #   --wait  waits for both runs and exits non-zero unless the production run promoted.
@@ -27,6 +28,8 @@ run() {  # run <candidate> <prompt alias> <prompt file in the repo>
       pin=$(oc get application env-secured -n openshift-gitops -o jsonpath='{.spec.source.kustomize.images}' 2>/dev/null || true)
       if [ "$st" != Succeeded ] || [ -z "$d" ]; then stale="finished ($st) without promoting"
       elif [[ "$pin" != *"@$d"* ]]; then stale="promoted $d but env-secured pins ${pin:-nothing}"; fi
+    elif [ -z "$(oc get pipelinerun "$name" -n $NS -o jsonpath='{.status.results[?(@.name=="EVAL_GATE")].value}')" ]; then
+      stale="finished ($st) without a gate verdict"   # the evaluation itself failed (job error or timeout)
     fi
     [ -n "$stale" ] || { echo "$name already exists ($st)"; return 0; }
     echo "$name: $stale: re-running"

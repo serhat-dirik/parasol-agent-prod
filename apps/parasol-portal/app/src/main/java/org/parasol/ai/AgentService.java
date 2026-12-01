@@ -261,7 +261,7 @@ public class AgentService {
      * groups from the token), the claim open on screen and today's date. The model needs these to answer "who am I",
      * "this claim" or "how long ago". The note is information, not authority: the MCP gateway still decides every
      * call from the verified token. After the question, not before it: a leading line changed how the model weighs
-     * tool descriptions (Showcase 6's unsecured rug pull stopped reproducing). It rides on the user message, not the
+     * tool descriptions (Showcase 7's unsecured rug pull stopped reproducing). It rides on the user message, not the
      * system prompt, so the registered prompt text and its sha256 (which the release gate checks) stay unchanged.
      */
     static String withContext(String question, String authorization, String claimNumber, LocalDate today) {

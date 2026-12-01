@@ -34,7 +34,7 @@ spec:
         url: ${REKOR_URL}
         trustRootRef: parasol-tas
 ---
-# Showcase 7: third-party images run in parasol-secured only as onboarded. The parasol-tool-onboarding pipeline builds
+# Showcase 8: third-party images run in parasol-secured only as onboarded. The parasol-tool-onboarding pipeline builds
 # Parasol's image FROM the checked vendor digest after its checks pass, and Tekton Chains signs that build like any
 # other. The partner bank's own images (even its validly published 1.4.3) carry no Parasol signature, so admission
 # refuses them here.

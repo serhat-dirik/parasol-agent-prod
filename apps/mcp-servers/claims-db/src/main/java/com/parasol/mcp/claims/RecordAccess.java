@@ -36,8 +36,8 @@ import jakarta.inject.Inject;
 
 /**
  * Record-level access for the claims tools (secured): an adjuster reads only the claims assigned to
- * them; claims-managers read every claim. The caller is the user in the on-behalf-of token the agent
- * presents through the MCP gateway, verified here against Keycloak's signing keys (signature, issuer,
+ * them; claims-managers and fraud-reviewers (the fraud agent's own token) read every claim. The caller is the user in the on-behalf-of token the agent
+ * presents through the MCP gateway (for a personal assistant's own token: its owner), verified here against Keycloak's signing keys (signature, issuer,
  * expiry, audience parasol-secured/claims-db): what the user types in the chat cannot widen it.
  * Off unless {@code claims.acl.enforce=true} (free keeps the unfiltered baseline).
  *
@@ -53,6 +53,8 @@ public class RecordAccess {
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final Base64.Decoder B64 = Base64.getUrlDecoder();
     static final String MANAGERS = "claims-managers";
+    /** The fraud agent's own service account (no user): reads every claim, read-only by its ceiling. */
+    static final String FRAUD_REVIEWERS = "fraud-reviewers";
     static final String AUDIENCE = "parasol-secured/claims-db";
 
     /** The verified caller: user, display name (matches the claim's adjuster), groups, agent (azp). */
@@ -61,8 +63,12 @@ public class RecordAccess {
             return groups.contains(MANAGERS);
         }
 
+        boolean fraudReviewer() {
+            return groups.contains(FRAUD_REVIEWERS);
+        }
+
         boolean mayRead(ClaimView c) {
-            return manager() || (name != null && name.equalsIgnoreCase(c.adjuster()));
+            return manager() || fraudReviewer() || (name != null && name.equalsIgnoreCase(c.adjuster()));
         }
     }
 
@@ -164,8 +170,17 @@ public class RecordAccess {
             List<String> groups = claims.path("groups").isArray()
                     ? JSON.convertValue(claims.path("groups"), JSON.getTypeFactory().constructCollectionType(List.class, String.class))
                     : List.of();
+            String azp = claims.path("azp").asText(null);
+            // A personal assistant's own token (agent-<owner>, Keycloak mapper agent-effective-permissions): the
+            // caller is its owner, with the owner's name and groups; a disabled or missing owner is no caller.
+            if (claims.hasNonNull("owner")) {
+                if (!claims.path("owner_enabled").asBoolean(false)) {
+                    throw new Denied("agent owner disabled");
+                }
+                return new Caller(claims.path("owner").asText(), claims.path("owner_name").asText(null), groups, azp);
+            }
             return new Caller(claims.path("preferred_username").asText(null), claims.path("name").asText(null),
-                    groups, claims.path("azp").asText(null));
+                    groups, azp);
         } catch (Denied d) {
             throw d;
         } catch (Exception e) {

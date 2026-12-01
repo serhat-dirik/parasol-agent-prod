@@ -24,11 +24,12 @@ antora:
     - name: 03-showcase1-colleague
     - name: 04-showcase2-document
     - name: 05-showcase3-confidential-document
-    - name: 06-showcase4-night-shift
-    - name: 07-showcase5-supply-chain
-    - name: 08-showcase6-eval-gate
-    - name: 09-showcase7-third-party-tools
-    - name: 10-reset-troubleshooting
+    - name: 06-showcase4-own-assistant
+    - name: 07-showcase5-night-shift
+    - name: 08-showcase6-supply-chain
+    - name: 09-showcase7-eval-gate
+    - name: 10-showcase8-third-party-tools
+    - name: 11-reset-troubleshooting
 
 # CLUSTER_DOMAIN is replaced at pod start (deployment.yaml, init container uiconfig) with the
 # domain in ConfigMap showroom-cluster, which the platform-showroom Argo Application sets.

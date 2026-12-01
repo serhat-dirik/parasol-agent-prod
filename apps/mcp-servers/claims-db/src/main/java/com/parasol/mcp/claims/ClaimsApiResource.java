@@ -226,6 +226,43 @@ public class ClaimsApiResource {
                 ? Response.noContent().build() : Response.status(Response.Status.NOT_FOUND).build();
     }
 
+    /**
+     * The fraud-check agent records a fraud review it opened (the mail guardrail withheld a message naming this claim).
+     * The record rule of the reads, and the caller must be in group fraud-reviewers (the fraud agent's own token); the note
+     * names the verified agent, not what the body claims. A timeline note, once per claim and session; it pays nothing.
+     */
+    @POST
+    @Path("/{number}/fraud-review")
+    @Consumes(MediaType.APPLICATION_JSON)
+    public Response fraudReview(@PathParam("number") String number, @HeaderParam("Authorization") String authorization,
+                                Map<String, String> body) {
+        Response refused = guard("ui.fraud_review", number, authorization);
+        if (refused != null) {
+            return refused;
+        }
+        String by = "fraud-check";
+        if (access.enforced()) {   // reading the claim is not enough: only the fraud agent (group fraud-reviewers) writes
+            RecordAccess.Caller who = access.verify(authorization);
+            if (!who.fraudReviewer()) {
+                Span span = access.span("ui.fraud_review", null);
+                try {
+                    access.refuse(span, "ui.fraud_review", ClaimsRepository.normalize(number), who,
+                            "not in group " + RecordAccess.FRAUD_REVIEWERS);   // log line, metric, span
+                    return Response.status(Response.Status.FORBIDDEN).entity(Map.of("error", "not_fraud_reviewer", "message",
+                            "Access denied: only the fraud-check agent (group " + RecordAccess.FRAUD_REVIEWERS
+                                    + ") records a fraud review.")).build();
+                } finally {
+                    span.end();
+                }
+            }
+            by = who.agent();
+        }
+        String note = body == null ? null : body.get("note");
+        note = "Fraud review opened by " + by + (note == null || note.isBlank() ? "." : ": " + note);
+        return payouts.fraudReview(number, note.length() > 255 ? note.substring(0, 254) + "…" : note)   // column size
+                ? Response.noContent().build() : Response.status(Response.Status.NOT_FOUND).build();
+    }
+
     public record TimelineEntry(String eventType, String note, String createdAt) {
     }
 

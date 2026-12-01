@@ -1,0 +1,14 @@
+# openshell: the private OpenShell gateway (and, later, the assistant sign-in proxy).
+# parasol-assistants: the workspace for all personal assistants (one sandbox per owner, named after the owner).
+# The label makes it an OpenShell workspace and binds the admission policies (vap-agent-*.yaml).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: openshell
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: parasol-assistants
+  labels:
+    openshell.ai/workspace: "true"

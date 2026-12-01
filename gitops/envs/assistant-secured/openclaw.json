@@ -1,0 +1,73 @@
+{
+  "gateway": {
+    "mode": "local",
+    "port": 18789,
+    "bind": "lan",
+    "auth": {
+      "mode": "trusted-proxy",
+      "trustedProxy": {
+        "userHeader": "x-forwarded-preferred-username",
+        "requiredHeaders": ["x-forwarded-proto"],
+        "allowUsers": ["@OWNER@"],
+        "allowLoopback": true,
+        "deviceAutoApprove": {"enabled": true}
+      }
+    },
+    "http": {"endpoints": {"chatCompletions": {"enabled": true}}},
+    "trustedProxies": ["127.0.0.1"],
+    "publicOrigin": "https://assistant-@OWNER@-openshell.@APPS@",
+    "tools": {"allow": ["sessions_spawn"]}
+  },
+  "tools": {"toolSearch": false},
+  "update": {"checkOnStart": false},
+  "cron": {"enabled": true},
+  "plugins": {
+    "allow": ["admin-http-rpc", "diagnostics-otel"],
+    "entries": {"admin-http-rpc": {"enabled": true}, "diagnostics-otel": {"enabled": true}}
+  },
+  "diagnostics": {
+    "enabled": true,
+    "otel": {
+      "enabled": true,
+      "protocol": "http/protobuf",
+      "tracesEndpoint": "http://otel-collector.observability.svc.cluster.local:4318/v1/traces",
+      "headers": {"x-parasol-owner": "@OWNER@"},
+      "serviceName": "parasol-personal-assistant",
+      "traces": true,
+      "metrics": false,
+      "logs": false,
+      "captureContent": true
+    }
+  },
+  "skills": {"load": {"extraDirs": ["/sandbox/parasol-catalog/skills"]}},
+  "agents": {
+    "defaults": {
+      "thinkingDefault": "off",
+      "workspace": "/sandbox/.openclaw/workspace",
+      "model": {"primary": "maas/@MODEL@"},
+      "models": {"maas/@MODEL@": {"alias": "MaaS"}}
+    }
+  },
+  "models": {
+    "mode": "merge",
+    "providers": {
+      "maas": {
+        "baseUrl": "https://maas-default-gateway-openshift-default.openshift-ingress.svc.cluster.local/models-as-a-service/@MODEL@/v1",
+        "apiKey": "${MAAS_API_KEY}",
+        "api": "openai-completions",
+        "timeoutSeconds": 300,
+        "models": [{"id": "@MODEL@", "name": "@MODEL@", "contextWindow": 131072, "maxTokens": 8192, "reasoning": true,
+                    "compat": {"thinkingFormat": "qwen-chat-template"}}]
+      }
+    }
+  },
+  "mcp": {
+    "servers": {
+      "parasol": {
+        "url": "http://mcp-gateway-openshift-default.gateway-system.svc.cluster.local:8080/mcp",
+        "transport": "streamable-http",
+        "headers": {"Authorization": "Bearer openshell-injects-agent-token"}
+      }
+    }
+  }
+}

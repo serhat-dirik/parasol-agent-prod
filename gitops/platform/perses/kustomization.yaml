@@ -6,3 +6,4 @@ resources:
   - uiplugin.yaml
   - parasol-datasource.yaml
   - parasol-tokens-dashboard.yaml
+  - parasol-assistants-dashboard.yaml

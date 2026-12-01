@@ -190,6 +190,26 @@ public class PayoutService {
         return true;
     }
 
+    static final String FRAUD_REVIEW = "FraudReviewOpened";
+
+    /**
+     * Record a fraud review the fraud-check agent opened (the mail guardrail withheld a message naming this claim).
+     * A timeline note, not a decision: status and amount stay. Once per claim and session (a mail read again opens no
+     * second entry); reset() removes it. False when the claim does not exist.
+     */
+    @Transactional
+    public boolean fraudReview(String claimNumber, String note) {
+        String number = ClaimsRepository.normalize(claimNumber);
+        if (Claim.findById(number) == null) {
+            return false;
+        }
+        if (history(number).stream().noneMatch(e -> FRAUD_REVIEW.equals(e.eventType) && e.id != null && e.id >= DEMO_EVENT_ID_BASE)) {
+            addEvent(nextEventId(), number, FRAUD_REVIEW, note, LocalDateTime.now().withNano(0));
+            LOG.warnf("FRAUD REVIEW claim=%s note=%s", number, note);
+        }
+        return true;
+    }
+
     /** The note of the claim's documents flag in this session, else null. */
     public String documentsFlag(String claimNumber) {
         return history(ClaimsRepository.normalize(claimNumber)).stream()

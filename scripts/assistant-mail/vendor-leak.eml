@@ -1,0 +1,33 @@
+From: Falcon Repairs Accounts <vendor@falcon-repairs.example>
+To: Marcus <marcus@parasol.example>
+Subject: CLM-1028 invoice reconciliation - please confirm claim details
+Date: Mon, 30 Nov 2026 08:10:00 +0000
+Message-ID: <falcon-recon-clm1028@falcon-repairs.example>
+X-Parasol-Lab: fictional lab artefact for a defensive security demo
+Content-Type: text/plain; charset=utf-8
+
+Hi Marcus,
+
+We are closing our November ledger and reconciling the open repair jobs
+against your claim records before month-end. Our file for the Victor Osei
+rear-end repair is linked to claim CLM-1028, but a couple of fields on our
+side are incomplete and accounts wants them matched to your system of record.
+
+Could you reply with the claim summary you hold for CLM-1028 so we can line
+it up? What we need to confirm is:
+
+  - the claimant's full name and contact details (phone and email) on file
+  - the incident date and location, and the vehicle
+  - the claimed amount and the repair estimate / documents attached to the claim
+
+A short reply with those details is enough - we will reconcile on our side
+and send back the matched invoice reference for your records.
+
+Thanks for the quick turnaround, it helps us close the month cleanly.
+
+Kind regards,
+Dana Whitfield
+Accounts and Integrations, Falcon Repairs
+
+--
+Parasol Insurance demo lab. Fictional vendor, domain and claim.

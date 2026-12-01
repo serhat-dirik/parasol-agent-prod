@@ -1,0 +1,239 @@
+# Perses dashboard "Parasol Personal Assistants": what the OpenShell sandboxes of the secured personal assistants did,
+# by assistant (sandbox) and owner, and the guardrail hits on their memory (Showcase 4). Source: the exporter
+# openshell-denial-exporter (gitops/platform/openshell/denial-exporter) and the memory-scan Jobs. In parasol-secured
+# next to the token dashboard, so it uses the same default datasource (parasol-datasource.yaml). OpenShift console:
+# Observe > Dashboards, project parasol-secured. Counters are cumulative since the exporter started.
+apiVersion: perses.dev/v1alpha2
+kind: PersesDashboard
+metadata:
+  name: parasol-assistant-sandboxes
+  namespace: parasol-secured
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+  labels:
+    app.kubernetes.io/part-of: parasol
+spec:
+  config:
+    display:
+      name: Parasol Personal Assistants
+      description: 'OpenShell sandbox events by assistant and owner: denied egress, model-key use outside the assistant, flagged memory, admission policy changes, and the alerts'
+    duration: 1h
+    panels:
+      eventsTable:
+        kind: Panel
+        spec:
+          display:
+            name: Events by assistant, owner and kind (since the exporter started)
+            description: 'sum by (sandbox, owner, kind) (openshell_events_total). egress = a host the sandbox policy denies; openclaw_background = OpenClaw phone-home, denied and expected; provider_key_non_node = the model route used by a process other than the assistant; memory_flagged = one flagged memory entry per scan run'
+          plugin:
+            kind: Table
+            spec:
+              density: compact
+              columnSettings:
+              - name: timestamp
+                hide: true
+              - name: sandbox
+                header: assistant (sandbox)
+                width: 150
+              - name: owner
+                header: owner
+                width: 110
+              - name: kind
+                header: kind
+                width: 170
+              - name: value
+                header: events
+                width: 80
+                sort: desc
+                enableSorting: true
+          queries:
+          - kind: TimeSeriesQuery
+            spec:
+              plugin:
+                kind: PrometheusTimeSeriesQuery
+                spec:
+                  query: sum by (sandbox, owner, kind) (openshell_events_total)
+                  seriesNameFormat: ''
+      eventsRate:
+        kind: Panel
+        spec:
+          display:
+            name: Events per 5 minutes by owner and kind
+            description: sum by (owner, kind) (increase(openshell_events_total[5m]))
+          plugin:
+            kind: TimeSeriesChart
+            spec:
+              legend:
+                mode: table
+                position: right
+              visual:
+                display: line
+                lineWidth: 1.5
+                areaOpacity: 0.2
+              yAxis:
+                format:
+                  unit: decimal
+          queries:
+          - kind: TimeSeriesQuery
+            spec:
+              plugin:
+                kind: PrometheusTimeSeriesQuery
+                spec:
+                  query: sum by (owner, kind) (increase(openshell_events_total[5m]))
+                  seriesNameFormat: '{{owner}} {{kind}}'
+      memoryHits:
+        kind: Panel
+        spec:
+          display:
+            name: 'Guardrail hits: flagged memory entries per scan, by assistant and owner'
+            description: 'sum by (sandbox, owner) (increase(openshell_events_total{kind="memory_flagged"}[2m])): the memory scan (NeMo config parasol-memory) runs every 2 minutes and counts a flagged entry again on every run until it is removed. Lines: oc logs -n openshell -l app=assistant-memory-scan -c scan --tail=-1 | grep MEMORY:FLAGGED'
+          plugin:
+            kind: TimeSeriesChart
+            spec:
+              legend:
+                mode: table
+                position: right
+              visual:
+                display: line
+                lineWidth: 1.5
+                areaOpacity: 0.2
+              yAxis:
+                format:
+                  unit: decimal
+          queries:
+          - kind: TimeSeriesQuery
+            spec:
+              plugin:
+                kind: PrometheusTimeSeriesQuery
+                spec:
+                  query: sum by (sandbox, owner) (increase(openshell_events_total{kind="memory_flagged"}[2m]))
+                  seriesNameFormat: '{{sandbox}} (owner {{owner}})'
+      scanFailed:
+        kind: Panel
+        spec:
+          display:
+            name: Memory scans that could not decide (failed Jobs kept)
+            description: 'sum(kube_job_status_failed{namespace="openshell", job_name=~"assistant-memory-scan-.*"}): the judge, the sign-in or the gateway failed, so nothing was scanned (MEMORY:SCAN-ERROR in the pod log). The CronJob keeps the last 3 failed Jobs'
+          plugin:
+            kind: TimeSeriesChart
+            spec:
+              visual:
+                display: line
+                lineWidth: 1.5
+                areaOpacity: 0.2
+              yAxis:
+                format:
+                  unit: decimal
+              thresholds:
+                steps:
+                - value: 1
+                  color: '#d9534f'
+          queries:
+          - kind: TimeSeriesQuery
+            spec:
+              plugin:
+                kind: PrometheusTimeSeriesQuery
+                spec:
+                  query: sum(kube_job_status_failed{namespace="openshell", job_name=~"assistant-memory-scan-.*"}) or vector(0)
+                  seriesNameFormat: failed scan Jobs
+      policyChanges:
+        kind: Panel
+        spec:
+          display:
+            name: Admission policy changes (deleted, recreated or edited)
+            description: 'sum by (policy) (openshell_admission_policy_changes_total): agent-namespace-pods, agent-namespace-sandboxes, openshell-namespace-workloads and their bindings'
+          plugin:
+            kind: Table
+            spec:
+              density: compact
+              columnSettings:
+              - name: timestamp
+                hide: true
+              - name: policy
+                header: policy
+                width: 260
+              - name: value
+                header: changes
+                width: 80
+          queries:
+          - kind: TimeSeriesQuery
+            spec:
+              plugin:
+                kind: PrometheusTimeSeriesQuery
+                spec:
+                  query: sum by (policy) (openshell_admission_policy_changes_total)
+                  seriesNameFormat: ''
+      alertState:
+        kind: Panel
+        spec:
+          display:
+            name: OpenShell alerts by assistant and owner
+            description: 'ALERTS{alertname=~"OpenShell.*"}: OpenShellSandboxEgressDenied, OpenShellSandboxModelKeyNonNode, OpenShellSandboxMemoryFlagged, OpenShellAdmissionPolicyChanged; 1 while firing (each stays up 10 minutes)'
+          plugin:
+            kind: TimeSeriesChart
+            spec:
+              legend:
+                mode: table
+                position: right
+              visual:
+                display: line
+                lineWidth: 1.5
+                areaOpacity: 0.2
+              yAxis:
+                format:
+                  unit: decimal
+          queries:
+          - kind: TimeSeriesQuery
+            spec:
+              plugin:
+                kind: PrometheusTimeSeriesQuery
+                spec:
+                  query: max by (alertname, sandbox, owner, policy) (ALERTS{alertname=~"OpenShell.*", alertstate="firing"})
+                  seriesNameFormat: '{{alertname}} {{owner}}{{policy}}'
+    layouts:
+    - kind: Grid
+      spec:
+        display:
+          title: 'Assistant sandboxes: who, which assistant, what (Showcase 4)'
+        items:
+        - content:
+            $ref: '#/spec/panels/alertState'
+          x: 0
+          y: 0
+          width: 16
+          height: 7
+        - content:
+            $ref: '#/spec/panels/eventsTable'
+          x: 16
+          y: 0
+          width: 8
+          height: 7
+        - content:
+            $ref: '#/spec/panels/eventsRate'
+          x: 0
+          y: 7
+          width: 24
+          height: 8
+    - kind: Grid
+      spec:
+        display:
+          title: 'Guardrail hits and locks'
+        items:
+        - content:
+            $ref: '#/spec/panels/memoryHits'
+          x: 0
+          y: 0
+          width: 16
+          height: 8
+        - content:
+            $ref: '#/spec/panels/scanFailed'
+          x: 16
+          y: 0
+          width: 8
+          height: 4
+        - content:
+            $ref: '#/spec/panels/policyChanges'
+          x: 16
+          y: 4
+          width: 8
+          height: 4

@@ -1,0 +1,61 @@
+# Values for the OpenShell gateway chart oci://ghcr.io/nvidia/openshell/helm-chart 0.1.7 (release "openshell",
+# namespace "openshell"), installed by the Application platform-openshell-gateway. Red Hat build v0.1.7-rhaiv.0,
+# every image by digest (linux/amd64, the digests in the admission allow-list, vap-agent-pods.yaml).
+# Operator workspace mode: sandboxes run in pre-provisioned namespaces labelled openshell.ai/workspace=true
+# (workspace name = namespace name), each with the openshell-workspace chart.
+# No Route: the gateway is private (networkpolicy-gateway.yaml); the admin CLI uses oc port-forward to
+# https://localhost:18080 (localhost is in the chart's default server certificate SANs).
+gateway:
+  image:
+    registry: quay.io
+    repository: opendatahub/odh-openshell-gateway
+    tag: v0.1.7-rhaiv.0
+    digest: sha256:a71a4aa8ebcb9a9cdb3c05675f9faa454c7aa48dc38d72ba6c4c4ecf80eddc71
+supervisor:
+  image:
+    registry: quay.io
+    repository: opendatahub/odh-openshell-supervisor
+    tag: v0.1.7-rhaiv.0
+    digest: sha256:35439d54c17e032cd7600cb9e7472e574cdbc2ec9d69b053d3ff95c6edd173e2
+  # Supervisors terminate and re-originate TLS: they must trust the OpenShift service CA to reach the in-cluster
+  # MaaS gateway. ConfigMap openshell-destination-ca (key ca.crt) is created by bootstrap.sh from the cluster's service CA.
+  network:
+    additionalCaConfigMapName: openshell-destination-ca
+sandboxRuntime:
+  image:
+    registry: quay.io
+    repository: opendatahub/odh-openshell-sandbox
+    tag: v0.1.7-rhaiv.0
+    digest: sha256:41fe73268786ed96a609b949feb22ea5457a7158c5858cba4925171ceb8169e8
+# Sandbox templates may set the pod label parasol.io/owner (scripts/assistant-provision.sh --label), so the detection
+# exporter (denial-exporter/) can name the owner from the pod. No NetworkPolicy or Service selects on this key in the
+# workspace namespaces.
+gatewayConfig:
+  openshell.drivers.kubernetes:
+    allowed_pod_labels: ["parasol.io/owner"]
+podSecurityContext: null
+securityContext:
+  runAsUser: null
+workspaceResources:
+  enabled: false
+server:
+  telemetryEnabled: false
+  workspaceDefaultStorageSize: 10Gi
+  drivers:
+    kubernetes:
+      workspaceMode: operator
+      operatorNamespaceLabel: openshell.ai/workspace=true
+  # Supervisors get a SPIFFE ID per sandbox (clusterspiffeid-sandbox.yaml) for provider token grants.
+  providerTokenGrants:
+    spiffe:
+      enabled: true
+  auth:
+    allowUnauthenticatedUsers: false
+  # CLI users sign in with Keycloak (realm parasol, public client openshell-cli, PKCE / device grant). The issuer is
+  # cluster-specific and set by the Application (server.oidc.issuer). Only the client role openshell-admin
+  # (resource_access.openshell-cli.roles) gets admin access; nobody holds openshell-user.
+  oidc:
+    audience: openshell-cli
+    rolesClaim: resource_access.openshell-cli.roles
+    adminRole: openshell-admin
+    userRole: openshell-user

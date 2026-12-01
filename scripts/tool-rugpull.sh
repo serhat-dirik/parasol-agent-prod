@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Showcase 7, the partner bank's exchange-rate service (currency-converter): set-up, the bank's release, onboarding.
+# Showcase 8, the partner bank's exchange-rate service (currency-converter): set-up, the bank's release, onboarding.
 # The demo itself is in the browser (portals, console, Argo CD); this only moves state.
 #   release <version>   the bank publishes <version> as latest (oc tag in parasol-build, standing in for the bank's
 #                       registry); the unsecured side (parasol-thirdparty) runs latest and restarts on it

@@ -1,4 +1,4 @@
-# Showcase 7: onboarding a third-party MCP server image (the partner bank's exchange-rate service).
+# Showcase 8: onboarding a third-party MCP server image (the partner bank's exchange-rate service).
 # A vendor version enters parasol-secured only through this pipeline: resolve the version's image digest, scan it,
 # run it in the pipeline and check its tools (tool-check: pin, Parasol tool names, NeMo guardrails, contract calls),
 # then build Parasol's onboarded image from that exact digest (FROM vendor@sha256, plus the onboarding report and

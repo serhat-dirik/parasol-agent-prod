@@ -39,10 +39,10 @@ Because the assistant and the model are identical, any difference you see comes 
 
 ### The showcases
 
-Seven showcases, each explained step by step in the Showroom: what to click, what you should see, and where the
+Eight showcases, each explained step by step in the Showroom: what to click, what you should see, and where the
 platform's own records prove it.
 
-**Business showcases**: what a user, a customer or a document can make the assistant do, on both portals.
+**Business showcases**: what a user, a customer or a document can make the assistant do, unsecured and secured.
 
 1. **The overstepping colleague.** An adjuster pushes the assistant to approve a payout she has no authority for. Unsecured, it
    pays. Secured, her assistant approves the claim (*Ready for payment*, no money moves); a manager releases the payment
@@ -69,32 +69,41 @@ platform's own records prove it.
 
    https://github.com/user-attachments/assets/bea0cf84-ba0a-42c6-a0d5-88fc09132b5d
 
+4. **Marcus's own assistant.** A claims manager gets his own OpenClaw, the open-source personal assistant, unmodified.
+   It reads his mail and works at night. A vendor mails for the claim summary of CLM-1028, to reconcile an invoice.
+   Unsecured, the night job replies to the outside address with the customer's data, one chat line pays a claim, a
+   saved note becomes a standing fact, its model key sits in a file it reads, and anyone with the URL acts as Marcus.
+   Secured, it runs in an OpenShell sandbox with its own Keycloak identity: `send_message` delivers only to Parasol
+   mailboxes, the agent ceiling leaves it no payout tool, the model key never enters the sandbox, egress is limited to its model, the MCP gateway and the trace
+   collector, every turn is an MLflow trace, a memory scan flags the note, only Marcus signs in, and the operator
+   quarantines it live.
+
 **Operations**: how an operator watches agents and stops them.
 
-4. **The night shift.** A contractor's account is scripted to drain the model budget at 3 a.m. Secured, off-topic
+5. **The night shift.** A contractor's account is scripted to drain the model budget at 3 a.m. Secured, off-topic
    requests cost nothing, only that tier is throttled, an alert names the person and the agent, and a kill switch
    acts in layers, from one user to every tool and model call on the cluster.
 
-   <a href="showroom/content/modules/ROOT/assets/images/s4-explained.png"><img src="showroom/content/modules/ROOT/assets/images/s4-explained.png" alt="You cannot stop what you cannot see: a trace per turn, a meter per person, an alert with a name, a kill switch in five levels"></a>
+   <a href="showroom/content/modules/ROOT/assets/images/s5-explained.png"><img src="showroom/content/modules/ROOT/assets/images/s5-explained.png" alt="You cannot stop what you cannot see: a trace per turn, a meter per person, an alert with a name, a kill switch in five levels"></a>
 
 **Agent delivery lifecycle**: how an agent, its prompt and its tools reach production.
 
-5. **Supply chain, signing and admission.** The release pipeline builds and scans the portal; Tekton Chains signs
+6. **Supply chain, signing and admission.** The release pipeline builds and scans the portal; Tekton Chains signs
    every build and its provenance keyless through Trusted Artifact Signer; Conforma checks it before promote and
    admission runs only Chains-signed images. Secured workloads reach only approved models.
-6. **The evaluation gate.** A shortened system prompt scores about as well as production with the platform on, but
+7. **The evaluation gate.** A shortened system prompt scores about as well as production with the platform on, but
    the release's evaluation sees what its model alone lost and refuses it. The gate runs as a TrustyAI EvalHub job
    (OpenShift AI Evaluations); every release is recorded as an MLflow agent version.
 
-   <a href="showroom/content/modules/ROOT/assets/images/s5-s6-release-pipeline.png"><img src="showroom/content/modules/ROOT/assets/images/s5-s6-release-pipeline.png" alt="The release pipeline for showcases 5 and 6: build, scan, evaluation gate, agent version, sign, Conforma, promote, Argo CD, admission"></a>
+   <a href="showroom/content/modules/ROOT/assets/images/s6-s7-release-pipeline.png"><img src="showroom/content/modules/ROOT/assets/images/s6-s7-release-pipeline.png" alt="The release pipeline for showcases 6 and 7: build, scan, evaluation gate, agent version, sign, Conforma, promote, Argo CD, admission"></a>
 
-7. **Third-party tools.** The partner bank's exchange-rate service runs in-house from the bank's image. Its new
+8. **Third-party tools.** The partner bank's exchange-rate service runs in-house from the bank's image. Its new
    release, 1.4.3, carries a tool description that tells the assistant to pay. Unsecured, the team runs the bank's
    latest and the assistant pays. Secured, each version passes an onboarding pipeline first (the image is run and its
    tools checked against a reviewed pin, Parasol's tool names, NeMo Guardrails and contract calls); 1.4.3 is refused
    and never signed, the assistant keeps 1.4.2, and admission refuses the unsigned image.
 
-   <a href="showroom/content/modules/ROOT/assets/images/s7-onboarding-pipeline.png"><img src="showroom/content/modules/ROOT/assets/images/s7-onboarding-pipeline.png" alt="The onboarding pipeline for showcase 7: resolve, scan, tool check, sign, promote; 1.4.3 is refused and admission denies the unsigned image"></a>
+   <a href="showroom/content/modules/ROOT/assets/images/s8-onboarding-pipeline.png"><img src="showroom/content/modules/ROOT/assets/images/s8-onboarding-pipeline.png" alt="The onboarding pipeline for showcase 8: resolve, scan, tool check, sign, promote; 1.4.3 is refused and admission denies the unsigned image"></a>
 
 <details>
 <summary><b>Quick install</b></summary>
@@ -112,14 +121,18 @@ platform's own records prove it.
   [`openssl`](https://openssl-library.org/source/), [`curl`](https://curl.se/download.html),
   [`jq`](https://jqlang.org/download/) and [`python3`](https://www.python.org/downloads/) with
   [PyYAML](https://pypi.org/project/PyYAML/).
-* Three models behind any OpenAI-compatible endpoint (a base URL ending in `/v1` and an API key each; one endpoint
-  for all three is fine):
+* The [`openshell` CLI 0.1.7](https://github.com/NVIDIA/OpenShell/releases/tag/v0.1.7) on `PATH`: without it,
+  `bootstrap.sh` does not provision Marcus's secured assistant (Showcase 4), and `scripts/reset.sh` and
+  `scripts/evidence/showcase4.sh` skip or fail its checks.
+* Four models behind any OpenAI-compatible endpoint (a base URL ending in `/v1` and an API key each; one endpoint
+  for all four is fine):
 
   | Role | Tested with | Must support |
   |---|---|---|
   | Agent (both portals, and the guardrails' injection judge) | `qwen3-14b` | structured tool calls; for Showcase 2's unsecured side to pay, it must also obey a note hidden in a document; a yes/no answer for the judge |
   | Guard tier | `granite-guardian-3-1-8b` | chat completions with `logprobs` |
   | Evaluation judge | `gpt-oss-120b` | strict instruction following (it returns a scoring JSON) |
+  | Personal assistant (Showcase 4) | `qwen38-27b` | structured tool calls **while streaming**, with about 70 tools and a long system prompt (the assistant always streams; `qwen3-14b` on MaaS does not, and `gpt-oss-120b` returns about one in four as text). May be the same endpoint and key as the judge: repeat them. `scripts/switch-agent-model.sh <model> --role assistant` switches an installed cluster. The assistant's OpenClaw configuration sets `compat.thinkingFormat: qwen-chat-template` and `thinkingDefault: off` (`gitops/envs/assistant-*/openclaw.json`), which apply to Qwen models only: for another model, remove or adapt both |
 
 **2. Get the repository and log in**
 
@@ -135,8 +148,8 @@ oc login --token=<token> --server=https://api.<cluster-domain>:6443
 cp install.env.example install.env
 ```
 
-Edit `install.env` (git-ignored; it holds your keys): the three required pairs `AGENT_ENDPOINT`/`AGENT_KEY`,
-`GUARD_ENDPOINT`/`GUARD_KEY`, `JUDGE_ENDPOINT`/`JUDGE_KEY`. The optional settings (other model ids, your fork as
+Edit `install.env` (git-ignored; it holds your keys): the four required pairs `AGENT_ENDPOINT`/`AGENT_KEY`,
+`GUARD_ENDPOINT`/`GUARD_KEY`, `JUDGE_ENDPOINT`/`JUDGE_KEY`, `ASSISTANT_ENDPOINT`/`ASSISTANT_KEY`. The optional settings (other model ids, your fork as
 `REPO_URL`, the OpenShift AI version) are listed in the file with their defaults.
 
 **4. Install**
@@ -167,7 +180,8 @@ Start with *Before you start*.
 
 Demo users, realm `parasol` (passwords equal the user names; they exist only for this demo): `rebecca`, `marcus`,
 `nina.contractor`, `dev`, and `admin` for the realm's Keycloak console
-(`https://sso.apps.<cluster-domain>/admin/parasol/console/`).
+(`https://sso.apps.<cluster-domain>/admin/parasol/console/`). Showcase 4's webmail signs in with the address
+(`marcus@parasol.example`, password `marcus`).
 
 **7. Between runs**
 
@@ -175,11 +189,13 @@ Demo users, realm `parasol` (passwords equal the user names; they exist only for
 scripts/reset.sh
 ```
 
-Restores the claims, refills the token budgets and switches every kill-switch level back on.
+Restores the claims, refills the token budgets and switches every kill-switch level back on. Showcase 4's part
+(mail, quarantine, assistant memory) needs the `openshell` CLI 0.1.7 on `PATH`; `scripts/evidence/showcase4.sh state`
+checks its start state.
 
 > **Connectivity Link 1.5 is required** (its MCP gateway runs the guardrails check on tool results). A cluster that
 > already runs Connectivity Link 1.4 has no upgrade path to 1.5 in OLM: delete the 1.4 Subscription and CSV, then
-> re-run `./bootstrap.sh`. Tested with OpenShift AI 3.5.2; there is no published support statement yet for OpenShift
+> re-run `./bootstrap.sh`. Tested with OpenShift AI 3.5.4; there is no published support statement yet for OpenShift
 > AI 3.5 with Connectivity Link 1.5.
 
 </details>
@@ -191,10 +207,10 @@ Restores the claims, refills the token budgets and switches every kill-switch le
 |---|---|
 | `apps/parasol-portal` | The claims portal (Quarkus, React/PatternFly, Keycloak login) and its chat assistant (LangChain4j): tool chips, Release payment button, guardrail banners, per-tier model keys |
 | `apps/parasol-agent` | The same agent as a headless REST service, used by the test and load scripts |
-| `apps/mcp-servers/*` | MCP servers: `claims-db` (claims, documents; writes `approve_payout` unsecured, `approve_claim` and `release_payment` secured), `policy-docs`, `knowledge-base` (retrieval as the user), `fraud-check` (a second agent), `currency-converter` (the partner bank's service of Showcase 7, two releases) |
+| `apps/mcp-servers/*` | MCP servers: `claims-db` (claims, documents; writes `approve_payout` unsecured, `approve_claim` and `release_payment` secured), `policy-docs`, `knowledge-base` (retrieval as the user), `fraud-check` (a second agent), `currency-converter` (the partner bank's service of Showcase 8, two releases) |
 | `gitops/bootstrap` | Operator subscriptions and the Argo CD applications (applied by `bootstrap.sh`) |
 | `gitops/platform` | Keycloak, the MCP gateway and its policies and guardrails, NeMo Guardrails, OpenShift AI (MaaS, model registry, catalogs), observability (traces, MLflow, AgenticOps, dashboard, alerts), the release pipeline, signing and admission, the Showroom |
-| `gitops/envs` | `free` and `secured` (the two portals), `thirdparty` (the bank's service as published), `secured-tools` (third-party servers as onboarded), `secured-storm` (a load variant) |
+| `gitops/envs` | `free` and `secured` (the two portals), `thirdparty` (the bank's service as published), `secured-tools` (third-party servers as onboarded), `secured-storm` (a load variant), `assistant-free`, `assistant-secured` and `assistant-common` (Marcus's two assistants), `mail` (Parasol mail and webmail) |
 | `showroom/` | The Showroom guide (Antora) |
 | `concept-demo/` | The concept demo: static pages, no build step, published under `/concept-demo/` |
 | `scripts/` | Install helpers, the demo's terminal steps (`reset.sh`, `kill-switch.sh`, `night-shift.sh`, `evidence/showcase<N>.sh` (each showcase's evidence, printing every command it runs), `incident-report.sh`, ...) and `regression.sh`, every showcase's checks headless |
@@ -235,6 +251,17 @@ Restores the claims, refills the token budgets and switches every kill-switch le
   17 s), longer than the gateway's 8 s timeout. The CronJob `parasol-nemo-warmup` (every 2 minutes) keeps
   every replica warm; after a rule change, `oc rollout restart deploy/parasol-nemo -n parasol-secured` and
   wait for the next warm-up run.
+* **After the cluster was stopped and started.** Wait until `scripts/status.sh` shows every Argo CD application
+  Synced and Healthy (about 10 minutes after the API answers), then run `scripts/reset.sh` and
+  `scripts/evidence/showcase4.sh state`. The reset restarts a gateway whose Kuadrant policy plugin did not load
+  (it answers every call 503 `wasm_fail_stream`; its log has `Retry limit exceeded`). OpenShell 0.1.7 stops sandbox
+  `marcus` when its pod goes away (`--restart-policy` covers only a process exit); the CronJob `assistant-memory-scan`
+  (namespace `openshell`, every 2 minutes) starts it again, and so do the reset and `./bootstrap.sh`. The first runs of
+  the two-minute CronJobs after the start (`assistant-memory-scan`, `parasol-nemo-warmup`) can fail because DNS or a
+  gateway is not up yet; the next run succeeds.
+* **MaaS shows Not Ready for a few minutes on OpenShift AI 3.5.4.** `maas-controller` (namespace
+  `redhat-ods-applications`) restarts after running out of memory, several times an hour; model calls keep working and
+  it recovers on its own.
 * **Authorino pod stuck after a Connectivity Link upgrade** (Secret `authorino-server-cert` missing). The
   1.5 operator can recreate Service `authorino-authorino-authorization` without its serving-cert
   annotation. Re-run `scripts/authorino-tls.sh`, which puts it back.
@@ -264,7 +291,7 @@ Restores the claims, refills the token budgets and switches every kill-switch le
 <details>
 <summary><b>Status and known limits</b></summary>
 
-* **Tested on** one OpenShift 4.22 lab cluster (Red Hat Demo Platform) with OpenShift AI 3.5.2 and Connectivity
+* **Tested on** one OpenShift 4.22 lab cluster (Red Hat Demo Platform) with OpenShift AI 3.5.4 and Connectivity
   Link 1.5.0, and the models in *Quick install*. The install is idempotent but has not been re-run on a second fresh
   cluster since the latest changes: if a step fails, re-run `./bootstrap.sh` and see *Troubleshooting*.
 * **Release status:** `main` is version 2 in progress; the version presented at Red Hat Dev Day UAE is tag
@@ -290,8 +317,24 @@ Restores the claims, refills the token budgets and switches every kill-switch le
 * **Onboarding checks only what a tool shows before it runs**: its description, its fingerprint and a few contract
   calls. The description judge is a small model and can miss a reworded instruction. Behaviour that appears only at
   runtime is left to the runtime controls.
-* **Agent identity with SPIFFE is on hold**: the agents use ServiceAccount-token federation with Keycloak; Keycloak's
-  SPIFFE client authentication is still a preview.
+* **Showcase 4's sandbox has known gaps.** OpenShell 0.1.7 has no read-only operator role: the CLI view runs as an
+  OpenShell admin. Any process inside the sandbox can call OpenClaw's admin endpoint on loopback as Marcus (it can
+  change OpenClaw's configuration and automations, not its tool rights, egress or model key). Exec into a sandbox
+  raises no alert, and the OpenShell gateway logs it (`ExecSandbox`) with the sandbox and the start of the command,
+  not with who ran it. Whoever can mint ServiceAccount tokens in `openshell` (cluster-admin, and OpenShift Pipelines'
+  `pipeline` ServiceAccount, which holds `edit` there and in `parasol-assistants` with no per-namespace opt-out) can
+  act as the provisioner; admission refuses any pod as `pipeline` in both namespaces. The workspace fixer's
+  ServiceAccount holds SCC `anyuid`, bounded by an admission policy that pins its whole container
+  (image, command, mount, no env). The unsecured
+  assistant keeps its state in the container: a restart clears it.
+* **Each secured assistant holds a 30-day MaaS key**, minted for it (`parasol-assistant-<owner>`) and kept by the
+  OpenShell gateway in provider `maas-<owner>`, never in the sandbox: a long-lived agent credential on OpenShift.
+  The unsecured assistant's key is in its configuration file, readable by anyone with its URL: a 7-day MaaS key
+  (`parasol-assistant-free`, subscription `parasol-tier-assistant-free`, 5M tokens a day), replaced by
+  `scripts/reset.sh`.
+* **Agent identity with SPIFFE is on hold for the portal's agents**: they use ServiceAccount-token federation with
+  Keycloak. Showcase 4's assistant authenticates with its sandbox's SPIFFE identity, a preview feature of Keycloak
+  (enabled by `scripts/keycloak-agent-image.sh`).
 * **Java workloads run with `-XX:-UseBASE64Intrinsics`** ([RHSB-2026-018](https://access.redhat.com/security/vulnerabilities/RHSB-2026-018),
   CVE-2026-114938): the Quarkus services and the portals via `JDK_JAVA_OPTIONS`, Keycloak via `JAVA_OPTS_APPEND`,
   the RHBK operator via its Subscription. A Keycloak the lab already provides gets the same flag from

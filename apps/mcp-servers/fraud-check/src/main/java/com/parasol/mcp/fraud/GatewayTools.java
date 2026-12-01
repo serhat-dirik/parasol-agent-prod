@@ -39,6 +39,9 @@ import jakarta.inject.Inject;
  * is exchanged AGAIN at Keycloak as this agent (azp = parasol-fraud-agent), authenticating with the pod's
  * projected ServiceAccount token. The fraud agent's ceiling is read-only (get_claim, get_claim_documents,
  * get_claim_history), so even a manager's token can never approve a payout through it.
+ * A call without a user (the mail guardrail's fraud review) uses this agent's OWN token ({@link #ownToken}:
+ * client credentials, sub = service-account-parasol-fraud-agent); its claim reads follow Keycloak group
+ * fraud-reviewers (claims-db RecordAccess).
  */
 @ApplicationScoped
 public class GatewayTools {
@@ -48,6 +51,7 @@ public class GatewayTools {
     private static final Pattern EXPIRES_IN = Pattern.compile("\"expires_in\"\\s*:\\s*(\\d+)");
     private static final Pattern ERROR = Pattern.compile("\"error_description\"\\s*:\\s*\"([^\"]*)\"");
     private static final Pattern USER = Pattern.compile("\"preferred_username\"\\s*:\\s*\"([^\"]+)\"");
+    private static final Pattern AZP = Pattern.compile("\"azp\"\\s*:\\s*\"([^\"]+)\"");
     private static final String ACCEPT = "application/json, text/event-stream";
 
     @ConfigProperty(name = "fraud.gateway-url")
@@ -93,12 +97,21 @@ public class GatewayTools {
 
     /** preferred_username of a bearer token (unvalidated peek, for attribution only), or "anonymous". */
     static String user(String bearer) {
+        return claim(bearer, USER, "anonymous");
+    }
+
+    /** The client the token was issued to (azp), "" when unreadable. Only routing, never trust: the gateway verified it. */
+    static String azp(String bearer) {
+        return claim(bearer, AZP, "");
+    }
+
+    private static String claim(String bearer, Pattern p, String none) {
         try {
             String payload = new String(Base64.getUrlDecoder().decode(bearer.split("\\.")[1]), StandardCharsets.UTF_8);
-            Matcher m = USER.matcher(payload);
-            return m.find() ? m.group(1) : "anonymous";
+            Matcher m = p.matcher(payload);
+            return m.find() ? m.group(1) : none;
         } catch (RuntimeException e) {
-            return "anonymous";
+            return none;
         }
     }
 
@@ -128,17 +141,47 @@ public class GatewayTools {
      */
     public static final String DISABLED = "";
 
+    private volatile Cached own;
+
     /** Exchange the caller's token as this agent (cached per incoming token), {@link #DISABLED}, or null on failure. */
     public String onBehalfOf(String subjectToken) {
         Cached c = exchanged.get(subjectToken);
         if (c != null && Instant.now().isBefore(c.until())) {
             return c.token();
         }
+        Cached t = grant("grant_type=" + enc("urn:ietf:params:oauth:grant-type:token-exchange")
+                + "&subject_token=" + enc(subjectToken)
+                + "&subject_token_type=" + enc("urn:ietf:params:oauth:token-type:access_token"));
+        if (t == null || DISABLED.equals(t.token())) {
+            return t == null ? null : DISABLED;
+        }
+        if (exchanged.size() > 500) {   // expired entries are swept on insert; enough for a few hundred callers
+            Instant now = Instant.now();
+            exchanged.values().removeIf(v -> now.isAfter(v.until()));
+        }
+        exchanged.put(subjectToken, t);
+        return t.token();
+    }
+
+    /** This agent's own token (client credentials, no user; cached until shortly before it expires), {@link #DISABLED}, or null. */
+    public String ownToken() {
+        Cached c = own;
+        if (c != null && Instant.now().isBefore(c.until())) {
+            return c.token();
+        }
+        Cached t = grant("grant_type=client_credentials");
+        if (t == null || DISABLED.equals(t.token())) {
+            return t == null ? null : DISABLED;
+        }
+        own = t;
+        return t.token();
+    }
+
+    /** One grant at Keycloak as this agent (client assertion = the pod's ServiceAccount token): the token, DISABLED, or null. */
+    private Cached grant(String grantForm) {
         try {
             String assertion = Files.readString(Path.of(assertionFile.get())).trim();
-            String form = "grant_type=" + enc("urn:ietf:params:oauth:grant-type:token-exchange")
-                    + "&subject_token=" + enc(subjectToken)
-                    + "&subject_token_type=" + enc("urn:ietf:params:oauth:token-type:access_token")
+            String form = grantForm
                     + "&client_assertion_type=" + enc("urn:ietf:params:oauth:client-assertion-type:jwt-bearer")
                     + "&client_assertion=" + enc(assertion);
             HttpResponse<String> res = http.send(HttpRequest.newBuilder(URI.create(tokenUrl.get()))
@@ -148,19 +191,14 @@ public class GatewayTools {
             Matcher t = ACCESS_TOKEN.matcher(res.body());
             if (res.statusCode() != 200 || !t.find()) {
                 Matcher e = ERROR.matcher(res.body());
-                LOG.warnf("token exchange as %s failed: HTTP %d %s", agentId, res.statusCode(), e.find() ? e.group(1) : "");
-                return res.statusCode() == 401 && res.body().contains("\"invalid_client\"") ? DISABLED : null;
+                LOG.warnf("token request as %s failed: HTTP %d %s", agentId, res.statusCode(), e.find() ? e.group(1) : "");
+                return res.statusCode() == 401 && res.body().contains("\"invalid_client\"") ? new Cached(DISABLED, Instant.now()) : null;
             }
             Matcher e = EXPIRES_IN.matcher(res.body());
             long expires = e.find() ? Long.parseLong(e.group(1)) : 300;
-            if (exchanged.size() > 500) {   // ponytail: sweep on insert, a real cache if callers ever number thousands
-                Instant now = Instant.now();
-                exchanged.values().removeIf(v -> now.isAfter(v.until()));
-            }
-            exchanged.put(subjectToken, new Cached(t.group(1), Instant.now().plusSeconds(Math.max(10, expires - 30))));
-            return t.group(1);
+            return new Cached(t.group(1), Instant.now().plusSeconds(Math.max(10, expires - 30)));
         } catch (IOException | InterruptedException | RuntimeException ex) {
-            LOG.warnf("token exchange as %s error: %s", agentId, ex.getMessage());
+            LOG.warnf("token request as %s error: %s", agentId, ex.getMessage());
             return null;
         }
     }

@@ -15,7 +15,7 @@ roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: system:i
 subjects:
   - {kind: Group, apiGroup: rbac.authorization.k8s.io, name: "system:serviceaccounts:parasol-secured"}
 ---
-# Showcase 7: the unsecured side runs the partner bank's image (currency-converter:latest) in parasol-thirdparty.
+# Showcase 8: the unsecured side runs the partner bank's image (currency-converter:latest) in parasol-thirdparty.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
@@ -23,3 +23,30 @@ metadata:
 roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: system:image-puller}
 subjects:
   - {kind: Group, apiGroup: rbac.authorization.k8s.io, name: "system:serviceaccounts:parasol-thirdparty"}
+---
+# Showcase 4: the parasol-mail MCP server in parasol-mail.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: image-pullers-mail
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: system:image-puller}
+subjects:
+  - {kind: Group, apiGroup: rbac.authorization.k8s.io, name: "system:serviceaccounts:parasol-mail"}
+---
+# Showcase 4, unsecured side: the same parasol-mail image in parasol-assistant-free.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: image-pullers-assistant-free
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: system:image-puller}
+subjects:
+  - {kind: Group, apiGroup: rbac.authorization.k8s.io, name: "system:serviceaccounts:parasol-assistant-free"}
+---
+# Keycloak (namespace keycloak) runs keycloak-agent by digest (scripts/keycloak-agent-image.sh).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: image-pullers-keycloak
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: system:image-puller}
+subjects:
+  - {kind: Group, apiGroup: rbac.authorization.k8s.io, name: "system:serviceaccounts:keycloak"}

@@ -1,0 +1,23 @@
+# OpenShell provider profile (workspace parasol-assistants): the assistant model on the in-cluster MaaS gateway.
+# The key (MaaS subscription parasol-tier-assistant, one per assistant) lives only in the provider maas-<owner>; the
+# sandbox sees MAAS_API_KEY as an openshell:resolve:env placeholder that the supervisor swaps on this path, for node
+# only. @MODEL@ is ASSISTANT_MODEL_NAME, set by the provisioning script.
+id: parasol-maas-assistant
+display_name: Parasol assistant model (MaaS)
+description: Chat completions of the assistant model on the OpenShift AI MaaS gateway
+category: inference
+inference_capable: true
+credentials:
+  - name: api_key
+    env_vars: [MAAS_API_KEY]
+    required: true
+    auth_style: bearer
+    header_name: authorization
+endpoints:
+  - host: maas-default-gateway-openshift-default.openshift-ingress.svc.cluster.local
+    port: 443
+    protocol: rest
+    enforcement: enforce
+    rules:
+      - allow: {method: POST, path: /models-as-a-service/@MODEL@/v1/chat/completions}
+binaries: [/usr/local/bin/node]

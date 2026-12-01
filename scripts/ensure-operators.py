@@ -107,6 +107,26 @@ def main():
             phase = "no CSV yet"
             if name:
                 phase = oc("get", "csv", name, "-n", ns, "-o", "jsonpath={.status.phase}", check=False) or "pending"
+            if phase not in ("Succeeded", "Failed") and name:
+                # An upgrade whose InstallPlan failed never finishes (OLM does not retry it), but the CSV it replaces
+                # keeps running: the operator works, so take it and name the retry.
+                ip = (st.get("installPlanRef") or {}).get("name", "")   # null after the retry patch below
+                old = oc("get", "csv", name, "-n", ns, "-o", "jsonpath={.spec.replaces}", check=False)
+                if (ip and old and
+                        oc("get", "installplan", ip, "-n", ns, "-o", "jsonpath={.status.phase}", check=False) == "Failed" and
+                        oc("get", "csv", old, "-n", ns, "-o", "jsonpath={.status.phase}", check=False) == "Replacing"):
+                    # Seen on this cluster: OLM re-resolved after the failed plan and the Pending CSV were deleted and
+                    # the Subscription status named the running CSV again; deleting the InstallPlan alone left it
+                    # UpgradePending.
+                    print(f"  {pkg}: the upgrade to {name} failed (InstallPlan {ip}); {old} keeps running and is used."
+                          f" To retry it, first check the operator pod is Running:\n"
+                          f"    oc get pods -n {ns}\n"
+                          f"  then:\n"
+                          f"    oc delete installplan {ip} -n {ns} && oc delete csv {name} -n {ns} &&"
+                          f" oc patch subscription {sub['metadata']['name']} -n {ns} --subresource=status --type=merge"
+                          f" -p '{{\"status\":{{\"currentCSV\":\"{old}\",\"installedCSV\":\"{old}\","
+                          f"\"state\":\"AtLatestKnown\",\"installPlanRef\":null,\"installplan\":null}}}}'")
+                    phase = "Succeeded"
             if phase == "Succeeded":
                 done.add(pkg)
             elif phase == "Failed":

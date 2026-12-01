@@ -2,6 +2,8 @@
 #   parasol-tier-prod   -> AGENT_MODEL_NAME         (prod; THE agent model both portals run; tested with qwen3-14b)
 #   parasol-tier-guard  -> GUARD_MODEL              (guard; detector for P1-GUARDIAN; tested with granite-guardian-3-1-8b)
 #                          + qwen3-14b              (the NeMo injection judge, guardrails-nemo)
+#   parasol-tier-assistant -> ASSISTANT_MODEL_NAME  (the personal assistant, OpenClaw; tested with qwen38-27b)
+#   parasol-tier-assistant-free -> ASSISTANT_MODEL_NAME  (the unsecured copy of the assistant, its own small budget)
 #
 # These are the only two models the demo actually exercises, so the "Models as a Service" dashboard lists
 # exactly two external models, each on a tier with a budget and its own key. llama-scout-17b and
@@ -18,7 +20,13 @@
 # Isolated + additive: own namespace parasol-maas-tiers owns the subscriptions (owner group
 # system:serviceaccounts:parasol-maas-tiers), so scripts/maas-tier-keys.sh mints both keys from one pod
 # WITHOUT touching the shared operational subscriptions (parasol-stage/contractor). Applied by bootstrap.sh
-# (envsubst GUARD_HOST GUARD_MODEL GUARD_MODEL_NAME AGENT_MODEL_NAME; not Argo-wired). Priorities (111/71) differ from the operational 50/10.
+# (envsubst GUARD_HOST GUARD_MODEL GUARD_MODEL_NAME AGENT_MODEL_NAME ASSISTANT_HOST ASSISTANT_MODEL ASSISTANT_MODEL_NAME; not Argo-wired).
+# Priorities (111/91/81/71) differ from the operational 50/10.
+#
+# The assistant model is declared here like the guard model, under its own object name ASSISTANT_MODEL_NAME =
+# "assistant-" + the DNS-1123 form of ASSISTANT_MODEL (assistant-qwen38-27b by default). Clients send the object
+# name as "model", so it must not equal the judge's (gpt-oss-120b, platform-rhoai) when both use the same model.
+# Upstream key Secret maas-upstream-assistant.
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -41,7 +49,7 @@ metadata:
     argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
 spec:
   provider: openai
-  endpoint: ${GUARD_HOST}    # FQDN of GUARD_ENDPOINT; apply with: kustomize build ... | envsubst '$GUARD_HOST $GUARD_MODEL $GUARD_MODEL_NAME $AGENT_MODEL_NAME' | oc apply -f -
+  endpoint: ${GUARD_HOST}    # FQDN of GUARD_ENDPOINT; apply with: kustomize build ... | envsubst '$GUARD_HOST $GUARD_MODEL $GUARD_MODEL_NAME $AGENT_MODEL_NAME $ASSISTANT_HOST $ASSISTANT_MODEL $ASSISTANT_MODEL_NAME' | oc apply -f -
   targetModel: ${GUARD_MODEL}
   credentialRef: {name: maas-upstream-guard}
 ---
@@ -54,6 +62,30 @@ metadata:
     argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
 spec:
   modelRef: {kind: ExternalModel, name: "${GUARD_MODEL_NAME}"}
+---
+# --- External model: the personal assistant's model (assistant tier). ---
+apiVersion: maas.opendatahub.io/v1alpha1
+kind: ExternalModel
+metadata:
+  name: ${ASSISTANT_MODEL_NAME}
+  namespace: models-as-a-service
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  provider: openai
+  endpoint: ${ASSISTANT_HOST}    # FQDN of ASSISTANT_ENDPOINT
+  targetModel: ${ASSISTANT_MODEL}
+  credentialRef: {name: maas-upstream-assistant}
+---
+apiVersion: maas.opendatahub.io/v1alpha1
+kind: MaaSModelRef
+metadata:
+  name: ${ASSISTANT_MODEL_NAME}
+  namespace: models-as-a-service
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  modelRef: {kind: ExternalModel, name: "${ASSISTANT_MODEL_NAME}"}
 ---
 # Who may call the tier models with a tier key.
 apiVersion: maas.opendatahub.io/v1alpha1
@@ -70,6 +102,7 @@ spec:
   modelRefs:
     - {name: "${AGENT_MODEL_NAME}", namespace: models-as-a-service}
     - {name: "${GUARD_MODEL_NAME}", namespace: models-as-a-service}
+    - {name: "${ASSISTANT_MODEL_NAME}", namespace: models-as-a-service}
 ---
 apiVersion: maas.opendatahub.io/v1alpha1
 kind: MaaSSubscription
@@ -111,3 +144,44 @@ spec:
       namespace: models-as-a-service
       tokenRateLimits:
         - {limit: 100000, window: 10m}
+---
+# The personal assistant (OpenClaw): its own model, 10M tokens a day. Every OpenClaw call carries about 45k prompt
+# tokens (system prompt and tool schemas), so a turn costs about 135-180k; 10M covers a day of demo runs plus the
+# nightly mail check. The allowance is per day, not per 10 minutes.
+apiVersion: maas.opendatahub.io/v1alpha1
+kind: MaaSSubscription
+metadata:
+  name: parasol-tier-assistant
+  namespace: models-as-a-service
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+    parasol.io/tier: assistant
+spec:
+  owner:
+    groups: [{name: "system:serviceaccounts:parasol-maas-tiers"}]
+  priority: 91
+  modelRefs:
+    - name: ${ASSISTANT_MODEL_NAME}
+      namespace: models-as-a-service
+      tokenRateLimits:
+        - {limit: 10000000, window: 24h}
+---
+# The unsecured personal assistant (parasol-assistant-free): the same model, its own key (scripts/assistant-free-key.sh,
+# Secret parasol-assistant-free/assistant-model) and half the allowance, 5M tokens a day.
+apiVersion: maas.opendatahub.io/v1alpha1
+kind: MaaSSubscription
+metadata:
+  name: parasol-tier-assistant-free
+  namespace: models-as-a-service
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+    parasol.io/tier: assistant-free
+spec:
+  owner:
+    groups: [{name: "system:serviceaccounts:parasol-maas-tiers"}]
+  priority: 81
+  modelRefs:
+    - name: ${ASSISTANT_MODEL_NAME}
+      namespace: models-as-a-service
+      tokenRateLimits:
+        - {limit: 5000000, window: 24h}

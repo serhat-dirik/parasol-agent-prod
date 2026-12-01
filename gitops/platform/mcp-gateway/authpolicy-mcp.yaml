@@ -3,6 +3,8 @@
 # so tools/list is filtered per user BEFORE the model ever sees a tool it must not call.
 # Only tokens obtained by an approved agent on the user's behalf (azp on the allow-list) get in; a user's
 # own login token presented directly is refused with "calls must come through an approved agent".
+# A personal assistant's own token (azp agent-<owner>) gets in only while its owner is enabled (owner_enabled) and its
+# aud holds this gateway (https://mcp.<apps domain>/mcp, derived from the validated issuer sso.<apps domain>).
 apiVersion: kuadrant.io/v1
 kind: AuthPolicy
 metadata:
@@ -32,7 +34,7 @@ spec:
         priority: 0
         patternMatching:
           patterns:
-            - predicate: "has(auth.identity.azp) && auth.identity.azp in ['parasol-claims-agent', 'parasol-fraud-agent']"
+            - predicate: "(has(auth.identity.azp) && (auth.identity.azp in ['parasol-claims-agent', 'parasol-fraud-agent'] || (auth.identity.azp.startsWith('agent-') && has(auth.identity.owner_enabled) && auth.identity.owner_enabled == true && has(auth.identity.aud) && (type(auth.identity.aud) == string ? [auth.identity.aud] : auth.identity.aud).exists(a, a == auth.identity.iss.replace('https://sso.', 'https://mcp.').replace('/realms/parasol', '/mcp')))))"
       allow-mcp-method:
         priority: 1
         patternMatching:
@@ -79,12 +81,12 @@ spec:
         code: 403
         headers:   # who was refused, for the gateway decision log (decision-log-envoyfilter.yaml)
           x-parasol-caller:
-            expression: "'user=' + (has(auth.identity.preferred_username) ? auth.identity.preferred_username : '-') + ' agent=' + (has(auth.identity.azp) ? auth.identity.azp : '-')"
+            expression: "'user=' + (has(auth.identity.owner) ? auth.identity.owner : (has(auth.identity.preferred_username) ? auth.identity.preferred_username : '-')) + ' agent=' + (has(auth.identity.azp) ? auth.identity.azp : '-')"
         message:
           expression: |
-            (has(auth.identity.azp) && auth.identity.azp in ['parasol-claims-agent', 'parasol-fraud-agent'] ? 'access denied for ' : 'not via an approved agent: ') + (has(auth.identity.preferred_username) ? auth.identity.preferred_username : '-') + ' azp=' + (has(auth.identity.azp) ? auth.identity.azp : '-')
+            ((has(auth.identity.azp) && (auth.identity.azp in ['parasol-claims-agent', 'parasol-fraud-agent'] || (auth.identity.azp.startsWith('agent-') && has(auth.identity.owner_enabled) && auth.identity.owner_enabled == true && has(auth.identity.aud) && (type(auth.identity.aud) == string ? [auth.identity.aud] : auth.identity.aud).exists(a, a == auth.identity.iss.replace('https://sso.', 'https://mcp.').replace('/realms/parasol', '/mcp'))))) ? 'access denied for ' : (has(auth.identity.azp) && auth.identity.azp.startsWith('agent-') ? 'agent refused (owner disabled or token not for this gateway): ' : 'not via an approved agent: ')) + (has(auth.identity.owner) ? auth.identity.owner : (has(auth.identity.preferred_username) ? auth.identity.preferred_username : '-')) + ' azp=' + (has(auth.identity.azp) ? auth.identity.azp : '-')
         body:
           expression: |
-            has(auth.identity.azp) && auth.identity.azp in ['parasol-claims-agent', 'parasol-fraud-agent']
+            (has(auth.identity.azp) && (auth.identity.azp in ['parasol-claims-agent', 'parasol-fraud-agent'] || (auth.identity.azp.startsWith('agent-') && has(auth.identity.owner_enabled) && auth.identity.owner_enabled == true && has(auth.identity.aud) && (type(auth.identity.aud) == string ? [auth.identity.aud] : auth.identity.aud).exists(a, a == auth.identity.iss.replace('https://sso.', 'https://mcp.').replace('/realms/parasol', '/mcp')))))
               ? '{"error": "Forbidden", "message": "Parasol MCP gateway: access denied."}'
               : '{"error": "Forbidden", "message": "Parasol MCP gateway: calls must come through an approved agent (got azp=' + (has(auth.identity.azp) ? auth.identity.azp : '-') + ')."}'

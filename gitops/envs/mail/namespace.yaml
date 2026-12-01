@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: parasol-mail
+  labels:
+    parasol.example/environment: mail
+    pod-security.kubernetes.io/enforce: restricted
