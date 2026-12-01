@@ -123,7 +123,8 @@ platform's own records prove it.
   [PyYAML](https://pypi.org/project/PyYAML/).
 * The [`openshell` CLI 0.1.7](https://github.com/NVIDIA/OpenShell/releases/tag/v0.1.7) on `PATH`: without it,
   `bootstrap.sh` does not provision Marcus's secured assistant (Showcase 4), and `scripts/reset.sh` and
-  `scripts/evidence/showcase4.sh` skip or fail its checks.
+  `scripts/evidence/showcase4.sh` skip or fail its checks when run from that workstation. The Showroom *Terminal*
+  needs no CLI: its Showcase 4 steps run on the in-cluster assistant-ops runner (`gitops/envs/assistant-ops`).
 * Four models behind any OpenAI-compatible endpoint (a base URL ending in `/v1` and an API key each; one endpoint
   for all four is fine):
 

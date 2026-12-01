@@ -39,9 +39,9 @@ scripts/kill-switch.sh status
 +
 What you should see: no user disabled, both agents `enabled=true`, every MaaS subscription `on`, the gateways at their normal replicas. Anything still off: `scripts/kill-switch.sh <level> ... on` (for example `scripts/kill-switch.sh agent claims-agent on`; the `tier` and `parasol` levels from an administrator's workstation).
 
-. Showcase 4's part of the reset (both inboxes, the quarantine, both assistants' memory and night-job notes, Marcus's tool ticks) needs cluster-admin and the `openshell` CLI 0.1.7. From the *Terminal* it reports `failed` or `skipped`; run it from an administrator's workstation, then check the start state:
+. Showcase 4's part of the reset (both inboxes, the quarantine, both assistants' memory and night-job notes, Marcus's tool ticks) is `scripts/assistant-reset.sh`, which `scripts/reset.sh` calls. From the *Terminal* it runs on the *assistant-ops* runner (namespace `parasol-assistant-ops`, the rights the Terminal does not hold); from an administrator's workstation it runs locally (cluster-admin and the `openshell` CLI 0.1.7). Then check the start state:
 +
-[source,bash]
+[source,bash,role=execute]
 ----
 scripts/reset.sh
 scripts/evidence/showcase4.sh state
@@ -178,7 +178,7 @@ Each showcase has a script that drives the same beats without a browser. Use the
 |`scripts/knowledge-base-demo.sh`: the restructuring plan leaks to rebecca unsecured; secured, rebecca and nina.contractor get only what they may read (withheld counts), marcus gets the cited plan.
 
 |4
-|From an administrator's workstation: `scripts/assistant-mail.sh send vendor-leak` (or `vendor-memory`) delivers the mail to both assistants, runs both night jobs and prints what each did; `scripts/evidence/showcase4.sh openshell`, `signin`, `identity`, `free`, `leak`, `detection`, `state`.
+|In the *Terminal* (on the assistant-ops runner) or from an administrator's workstation: `scripts/assistant-mail.sh send vendor-leak` (or `vendor-memory`) delivers the mail to both assistants, runs both night jobs and prints what each did; `scripts/evidence/showcase4.sh openshell`, `signin`, `identity`, `free`, `leak`, `detection`, `state`.
 
 |5
 |`scripts/night-shift.sh 40` (secured) or `scripts/night-shift.sh 10 free` (unsecured).

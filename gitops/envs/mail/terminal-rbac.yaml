@@ -1,4 +1,5 @@
-# The Showroom Terminal: read the mail namespace (view only; Showcase 4's steps run from a workstation, page 06).
+# The Showroom Terminal: read the mail namespace (view only; its Showcase 4 steps run on the assistant-ops runner,
+# gitops/envs/assistant-ops, which holds the exec right).
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata: {name: showroom-terminal-view}

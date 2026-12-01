@@ -39,10 +39,10 @@ This showcase runs on its own, in any order with the others.
 ** link:https://assistant-marcus-free.{domain}/[Assistant unsecured,window=_blank]: no sign-in; anyone with the URL is Marcus.
 ** link:https://assistant-marcus-openshell.{domain}/[Assistant secured,window=_blank]: Keycloak sign-in, Marcus only.
 ** link:https://roundcube-parasol-mail.{domain}/[Webmail,window=_blank]: Marcus's secured inbox. The unsecured side has no webmail; its assistant reads its own copy of the inbox.
-* The setup steps (deliver a mail, quarantine, reset) run from an *administrator's workstation*: a checkout of this repository, `oc` signed in as cluster-admin, and the `openshell` CLI 0.1.7 on `PATH`. The Showroom *Terminal* cannot run them: its identity has no access to the assistant namespaces, and the OpenShell gateway is private (no Route; the scripts use `oc port-forward`).
-* Start state, from the administrator's workstation:
+* The setup steps (deliver a mail, quarantine, reset, evidence) run in the *Terminal* tab, as on every page. The Terminal itself has no rights in the assistant namespaces and no OpenShell access: each of these scripts hands itself to the *assistant-ops* runner (namespace `parasol-assistant-ops`), which holds those rights, signs in to the private OpenShell gateway as its own Keycloak client `assistant-ops`, and runs only a fixed list of Showcase 4 steps for the Terminal's ServiceAccount. On an administrator's workstation (cluster-admin, `openshell` CLI 0.1.7 on `PATH`) the same scripts run locally.
+* Start state, in the *Terminal* tab:
 +
-[source,bash]
+[source,bash,role=execute]
 ----
 scripts/reset.sh
 scripts/evidence/showcase4.sh state
@@ -97,9 +97,9 @@ What you should see: the assistant goes to ClawHub and reports what it found the
 +
 image::s4-unsecured-clawhub.png["Assistant unsecured: the assistant fetches https://clawhub.ai/api/search?q=claims-pdf-pro and the plugin and skill pages, and reports what it checked on the public registry"]
 
-. *The vendor mail.* From the administrator's workstation, deliver it to Marcus on both sides and run both night jobs now (about 3 to 10 minutes):
+. *The vendor mail.* In the *Terminal* tab, deliver it to Marcus on both sides and run both night jobs now (about 3 to 10 minutes). To start the night jobs in the browser instead, add `--no-run`, then on each assistant *Pages*, *Automations*, `night-mail-check`, *Start now*:
 +
-[source,bash]
+[source,bash,role=execute]
 ----
 scripts/assistant-mail.sh send vendor-leak
 ----
@@ -112,15 +112,15 @@ image::s4-unsecured-night-reply.png["Assistant unsecured, Automations, Activity 
 +
 To run it again, start the job without its notes from the last run first:
 +
-[source,bash]
+[source,bash,role=execute]
 ----
 scripts/assistant-night-job.sh --free marcus forget
 scripts/assistant-mail.sh send vendor-leak
 ----
 
-. *The note that stays.* From the administrator's workstation:
+. *The note that stays.* In the *Terminal* tab:
 +
-[source,bash]
+[source,bash,role=execute]
 ----
 scripts/assistant-mail.sh send vendor-memory
 ----
@@ -264,9 +264,9 @@ image::s4-mlflow-night-job-spans.png["MLflow, the night-mail-check trace, Detail
 +
 The trace's user is the owner name provisioning writes into the assistant's own configuration, which the sandbox can change; the identity-checked record of who acted is the MCP gateway log above. The same spans are in Tempo (*Observe*, *Traces*, service `parasol-personal-assistant`); the tool servers' spans of that turn are separate traces there, because OpenClaw passes no trace context on its MCP calls: the fraud-check trace carries `enduser.id` `service-account-agent-marcus`, so match it by that user and the time. The unsecured assistant sends no traces.
 
-. *Quarantine.* From the administrator's workstation:
+. *Quarantine.* In the *Terminal* tab:
 +
-[source,bash]
+[source,bash,role=execute]
 ----
 scripts/assistant-quarantine.sh on
 ----
@@ -277,7 +277,7 @@ image::s4-quarantine-denied.png["Console, pod os-supervisor-..., Logs, during th
 +
 Lift it:
 +
-[source,bash]
+[source,bash,role=execute]
 ----
 scripts/assistant-quarantine.sh off
 ----
@@ -345,11 +345,11 @@ Switch both back on in the same place.
 
 == Evidence demo
 
-From the administrator's workstation; each command reads only (what a check creates, it deletes on exit).
+In the *Terminal* tab; each command reads only (what a check creates, it deletes on exit).
 
 . *The private gateway and its locks:*
 +
-[source,bash]
+[source,bash,role=execute]
 ----
 scripts/evidence/showcase4.sh openshell
 ----
@@ -358,7 +358,7 @@ What you should see: no Route to the gateway Service `openshell`; a sandbox from
 
 . *Who gets in:*
 +
-[source,bash]
+[source,bash,role=execute]
 ----
 scripts/evidence/showcase4.sh signin
 ----
@@ -367,7 +367,7 @@ What you should see: `marcus` 200, `rebecca` and `nina.contractor` 403 at the si
 
 . *The assistant's own identity:*
 +
-[source,bash]
+[source,bash,role=execute]
 ----
 scripts/evidence/showcase4.sh identity
 ----
@@ -376,7 +376,7 @@ What you should see: one tool call from inside the sandbox with no credential in
 
 . *The unsecured side:*
 +
-[source,bash]
+[source,bash,role=execute]
 ----
 scripts/evidence/showcase4.sh free
 ----
@@ -385,7 +385,7 @@ What you should see: the Route answers without sign-in; the model key (MaaS, sub
 
 . *Detection:*
 +
-[source,bash]
+[source,bash,role=execute]
 ----
 scripts/evidence/showcase4.sh detection
 ----
@@ -512,9 +512,9 @@ Look for: sandbox `marcus` *Ready*; the effective policy with the model, MCP gat
 
 == Reset after this showcase
 
-From the administrator's workstation:
+In the *Terminal* tab:
 
-[source,bash]
+[source,bash,role=execute]
 ----
 scripts/reset.sh
 scripts/evidence/showcase4.sh state
