@@ -367,3 +367,20 @@ kind: RoleBinding
 metadata: {name: showroom-terminal-gateways, namespace: openshift-ingress}
 roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: parasol-showroom-presenter-gateways}
 subjects: [{kind: ServiceAccount, name: showroom-terminal, namespace: parasol-showroom}]
+---
+# Showcase 4 (scripts/assistant-ops.sh): a short-lived token of its own ServiceAccount, audience assistant-ops, to call
+# the assistant-ops runner. The runner holds the rights; the Terminal holds only this.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: showroom-terminal-assistant-ops, namespace: parasol-showroom}
+rules:
+  - apiGroups: [""]
+    resources: [serviceaccounts/token]
+    resourceNames: [showroom-terminal]
+    verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: showroom-terminal-assistant-ops, namespace: parasol-showroom}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: showroom-terminal-assistant-ops}
+subjects: [{kind: ServiceAccount, name: showroom-terminal, namespace: parasol-showroom}]

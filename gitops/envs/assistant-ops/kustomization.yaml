@@ -1,0 +1,20 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# assistant-ops (namespace parasol-assistant-ops): runs Showcase 4's admin steps (deliver a mail, run or reset a night
+# job, quarantine, the Showcase 4 part of the reset, the evidence) for the Showroom Terminal, by fixed verbs
+# (assistant-ops.py). The Terminal holds none of these rights: it may only call the runner (scripts/assistant-ops.sh).
+# Its OpenShell identity is its own Keycloak client assistant-ops (scripts/agent-clients.sh, federated-jwt on this
+# ServiceAccount); its Kubernetes rights are rbac.yaml, one line per call the scripts make.
+# No kustomize namespace: rbac.yaml binds in other namespaces; the runner's own objects name theirs.
+resources:
+  - serviceaccount.yaml
+  - rbac.yaml
+  - deployment.yaml
+  - service.yaml
+  - networkpolicy.yaml
+configMapGenerator:
+  - name: assistant-ops
+    namespace: parasol-assistant-ops
+    files: [assistant-ops.py]
+generatorOptions:
+  disableNameSuffixHash: false

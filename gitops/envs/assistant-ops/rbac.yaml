@@ -1,0 +1,311 @@
+# What the Showcase 4 scripts call, as the runner's ServiceAccount (parasol-assistant-ops/assistant-ops). Read and exec
+# are bound only where a script reads or execs; every write is a Role with the resource names the scripts use, where
+# Kubernetes allows names. Its OpenShell admin role is not here: that is Keycloak client assistant-ops.
+#   cluster          the TokenReview of each caller; cluster domain, namespaces, admission bindings (evidence); alerts
+#   openshell        port-forward to the private gateway pod, its CA, the denial exporter's metrics, sign-in proxy reads
+#   parasol-mail, parasol-assistant-free   deliver mail (exec mail-client), the unsecured night job and its restart,
+#                    its model key Secret (rotation)
+#   parasol-maas-tiers   the key-minting pod of scripts/maas-api-keys.sh and the maas-tier-client token
+#   parasol-secured, parasol-free   claims-db reads and the claims-agent token of scripts/agent-token.sh (evidence)
+#   default, parasol-assistants   the evidence probes (a pod in default; a pod refused by admission in parasol-assistants)
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: assistant-ops-cluster
+rules:
+  - apiGroups: [config.openshift.io]
+    resources: [ingresses, dnses]
+    verbs: [get]
+  - apiGroups: [""]
+    resources: [namespaces]
+    verbs: [get, list]
+  - apiGroups: [admissionregistration.k8s.io]
+    resources: [validatingadmissionpolicybindings]
+    verbs: [get, list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: assistant-ops-cluster
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: assistant-ops-cluster}
+subjects: [{kind: ServiceAccount, name: assistant-ops, namespace: parasol-assistant-ops}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: assistant-ops-tokenreview
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: system:auth-delegator}
+subjects: [{kind: ServiceAccount, name: assistant-ops, namespace: parasol-assistant-ops}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: assistant-ops-alerts   # scripts/evidence/showcase4.sh detection reads the firing alerts from Thanos
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: cluster-monitoring-view}
+subjects: [{kind: ServiceAccount, name: assistant-ops, namespace: parasol-assistant-ops}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: assistant-ops-read
+rules:
+  - apiGroups: [""]
+    resources: [pods, services]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [pods/log]
+    verbs: [get]
+  - apiGroups: [apps]
+    resources: [deployments, replicasets]
+    verbs: [get, list, watch]
+  - apiGroups: [route.openshift.io]
+    resources: [routes]
+    verbs: [get, list]
+  - apiGroups: [networking.k8s.io]
+    resources: [networkpolicies]
+    verbs: [get, list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: assistant-ops-exec
+rules:
+  - apiGroups: [""]
+    resources: [pods/exec]
+    verbs: [create, get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: assistant-ops-probe
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [create, delete]
+---
+# read in every namespace a script reads
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: assistant-ops-read, namespace: openshell}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: assistant-ops-read}
+subjects: [{kind: ServiceAccount, name: assistant-ops, namespace: parasol-assistant-ops}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: assistant-ops-read, namespace: parasol-assistants}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: assistant-ops-read}
+subjects: [{kind: ServiceAccount, name: assistant-ops, namespace: parasol-assistant-ops}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: assistant-ops-read, namespace: parasol-mail}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: assistant-ops-read}
+subjects: [{kind: ServiceAccount, name: assistant-ops, namespace: parasol-assistant-ops}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: assistant-ops-read, namespace: parasol-assistant-free}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: assistant-ops-read}
+subjects: [{kind: ServiceAccount, name: assistant-ops, namespace: parasol-assistant-ops}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: assistant-ops-read, namespace: parasol-maas-tiers}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: assistant-ops-read}
+subjects: [{kind: ServiceAccount, name: assistant-ops, namespace: parasol-assistant-ops}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: assistant-ops-read, namespace: parasol-thirdparty}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: assistant-ops-read}
+subjects: [{kind: ServiceAccount, name: assistant-ops, namespace: parasol-assistant-ops}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: assistant-ops-read, namespace: gateway-system}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: assistant-ops-read}
+subjects: [{kind: ServiceAccount, name: assistant-ops, namespace: parasol-assistant-ops}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: assistant-ops-read, namespace: mcp-system}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: assistant-ops-read}
+subjects: [{kind: ServiceAccount, name: assistant-ops, namespace: parasol-assistant-ops}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: assistant-ops-read, namespace: parasol-secured}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: assistant-ops-read}
+subjects: [{kind: ServiceAccount, name: assistant-ops, namespace: parasol-assistant-ops}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: assistant-ops-read, namespace: parasol-free}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: assistant-ops-read}
+subjects: [{kind: ServiceAccount, name: assistant-ops, namespace: parasol-assistant-ops}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: assistant-ops-read, namespace: default}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: assistant-ops-read}
+subjects: [{kind: ServiceAccount, name: assistant-ops, namespace: parasol-assistant-ops}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: assistant-ops-read, namespace: openshift-monitoring}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: assistant-ops-read}
+subjects: [{kind: ServiceAccount, name: assistant-ops, namespace: parasol-assistant-ops}]
+---
+# exec where a script execs
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: assistant-ops-exec, namespace: parasol-mail}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: assistant-ops-exec}
+subjects: [{kind: ServiceAccount, name: assistant-ops, namespace: parasol-assistant-ops}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: assistant-ops-exec, namespace: parasol-assistant-free}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: assistant-ops-exec}
+subjects: [{kind: ServiceAccount, name: assistant-ops, namespace: parasol-assistant-ops}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: assistant-ops-exec, namespace: parasol-maas-tiers}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: assistant-ops-exec}
+subjects: [{kind: ServiceAccount, name: assistant-ops, namespace: parasol-assistant-ops}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: assistant-ops-exec, namespace: parasol-secured}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: assistant-ops-exec}
+subjects: [{kind: ServiceAccount, name: assistant-ops, namespace: parasol-assistant-ops}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: assistant-ops-exec, namespace: parasol-free}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: assistant-ops-exec}
+subjects: [{kind: ServiceAccount, name: assistant-ops, namespace: parasol-assistant-ops}]
+---
+# throwaway pods: the evidence probe in default, the key-minting pod in parasol-maas-tiers
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: assistant-ops-probe, namespace: default}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: assistant-ops-probe}
+subjects: [{kind: ServiceAccount, name: assistant-ops, namespace: parasol-assistant-ops}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: assistant-ops-probe, namespace: parasol-maas-tiers}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: assistant-ops-probe}
+subjects: [{kind: ServiceAccount, name: assistant-ops, namespace: parasol-assistant-ops}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: assistant-ops, namespace: openshell}
+rules:
+  - apiGroups: [""]
+    resources: [pods/portforward]
+    resourceNames: [openshell-0]
+    verbs: [create, get]
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [openshell-server-tls]   # only its ca.crt is read (scripts/openshell-login.sh)
+    verbs: [get]
+  - apiGroups: [""]
+    resources: [services/proxy]
+    resourceNames: [openshell-denial-exporter, "openshell-denial-exporter:metrics"]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: assistant-ops, namespace: openshell}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: assistant-ops}
+subjects: [{kind: ServiceAccount, name: assistant-ops, namespace: parasol-assistant-ops}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: assistant-ops, namespace: parasol-assistants}   # a server dry-run, refused by agent-namespace-pods
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: assistant-ops, namespace: parasol-assistants}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: assistant-ops}
+subjects: [{kind: ServiceAccount, name: assistant-ops, namespace: parasol-assistant-ops}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: assistant-ops, namespace: parasol-assistant-free}
+rules:
+  - apiGroups: [apps]
+    resources: [deployments]
+    resourceNames: [assistant-marcus]   # restart after a key rotation or a "forget"
+    verbs: [patch]
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [assistant-model]
+    verbs: [get, delete]
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: assistant-ops, namespace: parasol-assistant-free}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: assistant-ops}
+subjects: [{kind: ServiceAccount, name: assistant-ops, namespace: parasol-assistant-ops}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: assistant-ops, namespace: parasol-maas-tiers}
+rules:
+  - apiGroups: [""]
+    resources: [configmaps]
+    verbs: [get, create]
+  - apiGroups: [""]
+    resources: [configmaps]
+    resourceNames: [maas-tier-ca]
+    verbs: [patch]
+  - apiGroups: [""]
+    resources: [serviceaccounts/token]
+    resourceNames: [maas-tier-client]
+    verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: assistant-ops, namespace: parasol-maas-tiers}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: assistant-ops}
+subjects: [{kind: ServiceAccount, name: assistant-ops, namespace: parasol-assistant-ops}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: assistant-ops, namespace: parasol-secured}
+rules:
+  - apiGroups: [""]
+    resources: [serviceaccounts/token]
+    resourceNames: [claims-agent]
+    verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: assistant-ops, namespace: parasol-secured}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: assistant-ops}
+subjects: [{kind: ServiceAccount, name: assistant-ops, namespace: parasol-assistant-ops}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: assistant-ops, namespace: models-as-a-service}
+rules:
+  - apiGroups: [maas.opendatahub.io]
+    resources: [maassubscriptions]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: assistant-ops, namespace: models-as-a-service}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: assistant-ops}
+subjects: [{kind: ServiceAccount, name: assistant-ops, namespace: parasol-assistant-ops}]

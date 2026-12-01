@@ -15,6 +15,7 @@
 # sandbox exec, scripts/openshell-cli.sh) with the owner's identity headers; run and forget start a Stopped sandbox.
 # --free: the same calls through the Deployment's night-job container (oc exec), which shares the pod's loopback.
 set -euo pipefail
+[ -z "${ASSISTANT_OPS_URL:-}" ] || exec "$(dirname "$0")/assistant-ops.sh" assistant-night-job.sh "$@"   # Showroom Terminal: on the assistant-ops runner
 FREE=0; [ "${1:-}" = --free ] && { FREE=1; shift; }
 OWNER="${1:?usage: $0 [--free] <owner> run|last|forget|rpc <method> [params-json]}"; CMD="${2:-run}"
 body() { jq -nc --arg m "$1" --argjson p "${2:-null}" '{method:$m, params:($p // {})}'; }

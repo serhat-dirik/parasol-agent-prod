@@ -10,6 +10,7 @@
 # A Stopped sandbox (a deleted pod leaves it Stopped) is started first. Runs as cluster admin: the openshell CLI signs in
 # as openshell-provisioner (scripts/openshell-login.sh); the gateway stays private (oc port-forward).
 set -euo pipefail
+[ -z "${ASSISTANT_OPS_URL:-}" ] || exec "$(dirname "$0")/assistant-ops.sh" assistant-quarantine.sh "$@"   # Showroom Terminal: on the assistant-ops runner
 CMD="${1:-status}"; OWNER="${2:-marcus}"
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 case "$CMD" in on|off|status) ;; *) awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"; exit 1 ;; esac

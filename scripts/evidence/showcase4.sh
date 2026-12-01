@@ -27,6 +27,7 @@
 #               provisioned set (chat sessions are reported, not asserted: no admin-RPC method clears a running store)
 # The sandbox checks use the openshell CLI, signed in through Keycloak (OIDC, scripts/openshell-login.sh when not signed
 # in) to the gateway "parasol" (OPENSHELL_GATEWAY), over oc port-forward to https://localhost:18080 (started here).
+[ -z "${ASSISTANT_OPS_URL:-}" ] || exec "$(dirname "$0")/../assistant-ops.sh" evidence/showcase4.sh "$@"   # Showroom Terminal: on the assistant-ops runner
 . "$(dirname "$0")/lib.sh"
 
 NS=parasol-assistants
@@ -124,7 +125,11 @@ print("  %-16s HTTP %s  %s" % (sys.argv[1], d["status"], t.group(1) if t else b[
   note "  gateway: curl 28 = timed out, the NetworkPolicy drops it. proxy: the headers are ignored, it sends the caller to Keycloak."
 
   title "No Secret in openshell holds a sign-in credential"
-  run "oc get secrets -n openshell -o custom-columns=NAME:.metadata.name,TYPE:.type --no-headers" | sed 's/^/  /'
+  if oc auth can-i list secrets -n openshell >/dev/null 2>&1; then
+    run "oc get secrets -n openshell -o custom-columns=NAME:.metadata.name,TYPE:.type --no-headers" | sed 's/^/  /'
+  else
+    note "  (the Secret list needs a cluster admin; the runner may not list Secrets: the sign-in Deployment below shows what it mounts)"
+  fi
   run "oc get deploy assistant-signin-marcus -n openshell -o json" | python3 -c '
 import sys, json
 spec = json.load(sys.stdin)["spec"]["template"]["spec"]

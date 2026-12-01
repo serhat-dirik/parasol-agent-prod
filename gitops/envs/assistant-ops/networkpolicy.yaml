@@ -1,0 +1,14 @@
+# Only the Showroom (its Terminal container) reaches the runner; the TokenReview in assistant-ops.py checks who called.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: assistant-ops
+  namespace: parasol-assistant-ops
+spec:
+  podSelector: {matchLabels: {app: assistant-ops}}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: parasol-showroom}}
+      ports:
+        - {protocol: TCP, port: 8080}

@@ -1,0 +1,72 @@
+# The runner: the Showroom Terminal's own image (oc, jq, curl, git, python3, bash), pinned by digest, plus the
+# openshell CLI 0.1.7 fetched by an init container and checked by sha256 (as the memory scan does). It clones the demo
+# repository (REPO_URL at REPO_REVISION, set by the Argo CD Application) and runs its scripts unchanged; the
+# ServiceAccount's in-cluster token is oc's identity, the projected token below (audience: the realm issuer, set by the
+# Application) is its OpenShell sign-in (scripts/openshell-login.sh, Keycloak client assistant-ops).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: assistant-ops
+  namespace: parasol-assistant-ops
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: assistant-ops}
+  template:
+    metadata:
+      labels: {app: assistant-ops}
+    spec:
+      serviceAccountName: assistant-ops
+      securityContext: {runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
+      initContainers:
+        - name: cli
+          image: registry.access.redhat.com/ubi9/python-312@sha256:5a0471c98fc10017d011c16b7615cd1d7f157d796f89eb4900ca0dc6c87384cf
+          command: [sh, -c]
+          args:
+            - |
+              set -e
+              A=/tmp/openshell.tar.gz
+              SUM=5c1adfcae797eac9b2e8b9280c66c1f75e4e84d9e31ce6938c5b994314ef6098
+              curl -fsSL --retry 3 -o "$A" \
+                https://github.com/NVIDIA/OpenShell/releases/download/v0.1.7/openshell-x86_64-unknown-linux-musl.tar.gz
+              echo "$SUM  $A" | sha256sum -c -
+              tar -xzf "$A" -C /cli openshell && /cli/openshell --version
+          volumeMounts:
+            - {name: cli, mountPath: /cli}
+          resources: {requests: {cpu: 10m, memory: 32Mi}, limits: {memory: 128Mi}}
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+      containers:
+        - name: runner
+          image: quay.io/rhpds/openshift-showroom-terminal-ocp@sha256:97ff34b17ad50506c3688460bb8df2b2c4fb060c2194cf05413852bc4576f456
+          command: [sh, -c, 'export PATH="/cli:$PATH"; exec python3 -I /app/assistant-ops.py']
+          env:
+            - {name: HOME, value: /work}
+            - {name: XDG_CONFIG_HOME, value: /work/config}
+            - {name: REPO_URL, value: https://github.com/serhat-dirik/parasol-agent-prod}
+            - {name: REPO_REVISION, value: main}
+            - {name: CALLERS, value: "system:serviceaccount:parasol-showroom:showroom-terminal"}
+            - {name: OPENSHELL_CLIENT, value: assistant-ops}
+            - {name: OPENSHELL_ASSERTION_FILE, value: /var/run/secrets/assistant-ops/token}
+          ports:
+            - {containerPort: 8080, name: http}
+          readinessProbe:
+            httpGet: {path: /healthz, port: 8080}
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          volumeMounts:
+            - {name: cli, mountPath: /cli, readOnly: true}
+            - {name: app, mountPath: /app, readOnly: true}
+            - {name: work, mountPath: /work}
+            - {name: token, mountPath: /var/run/secrets/assistant-ops, readOnly: true}
+          resources: {requests: {cpu: 50m, memory: 256Mi}, limits: {cpu: "1", memory: 1Gi}}
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+      volumes:
+        - {name: cli, emptyDir: {sizeLimit: 64Mi}}
+        - {name: work, emptyDir: {sizeLimit: 1Gi}}
+        - name: app
+          configMap: {name: assistant-ops}
+        - name: token
+          projected:
+            sources:
+              - serviceAccountToken: {audience: https://sso.apps.CLUSTER_DOMAIN/realms/parasol, expirationSeconds: 3600, path: token}

@@ -14,6 +14,7 @@
 #                delivery gone), the routine mail delivered again, the attacker inbox emptied
 # Mail goes in through each namespace's mail-client pod (oc exec, SMTP and REST of GreenMail); nothing is exposed.
 set -euo pipefail
+[ -z "${ASSISTANT_OPS_URL:-}" ] || exec "$(dirname "$0")/assistant-ops.sh" assistant-mail.sh "$@"   # Showroom Terminal: on the assistant-ops runner
 HERE="$(cd "$(dirname "$0")" && pwd)"
 SIDES="parasol-mail parasol-assistant-free"
 RCPT=marcus@parasol.example

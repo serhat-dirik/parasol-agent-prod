@@ -1,0 +1,31 @@
+# Showcase 4 from the Showroom Terminal: the assistant-ops runner (namespace parasol-assistant-ops), which runs the
+# showcase's admin steps by fixed verbs. Its Keycloak client assistant-ops comes from scripts/agent-clients.sh.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: env-assistant-ops
+  namespace: openshift-gitops
+  annotations:
+    argocd.argoproj.io/sync-wave: "7"
+spec:
+  project: parasol
+  destination: {server: https://kubernetes.default.svc, namespace: parasol-assistant-ops}
+  source:
+    repoURL: ${REPO_URL}
+    targetRevision: ${REPO_REVISION}
+    path: gitops/envs/assistant-ops
+    kustomize:
+      patches:
+        - target: {kind: Deployment, name: assistant-ops}
+          patch: |-
+            - {op: test, path: /spec/template/spec/containers/0/env/2/name, value: REPO_URL}
+            - {op: replace, path: /spec/template/spec/containers/0/env/2/value, value: "${REPO_URL}"}
+            - {op: test, path: /spec/template/spec/containers/0/env/3/name, value: REPO_REVISION}
+            - {op: replace, path: /spec/template/spec/containers/0/env/3/value, value: "${REPO_REVISION}"}
+            - {op: test, path: /spec/template/spec/volumes/3/name, value: token}   # its token's audience: the realm issuer
+            - op: replace
+              path: /spec/template/spec/volumes/3/projected/sources/0/serviceAccountToken/audience
+              value: https://sso.apps.${CLUSTER_DOMAIN}/realms/parasol
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+    syncOptions: [CreateNamespace=true]

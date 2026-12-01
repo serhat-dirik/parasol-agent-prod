@@ -216,37 +216,46 @@ kc "$API/users?briefRepresentation=false&max=1000" | jq -c --argjson tools "$TOO
         -o /dev/null -w "$(jq -r .username <<<"$u") agent_tools: dropped $(jq -r --argjson tools "$TOOLS" '[.attributes.agent_tools[] | select(IN($tools[]) | not)] | join(" ")' <<<"$u") http=%{http_code}\n"
     done
 
-# --- OpenShell provisioner: the admin identity of scripts/assistant-provision.sh at the OpenShell gateway, without a
-#     browser and without a secret. It authenticates with a short-lived token of ServiceAccount
-#     openshell/openshell-provisioner (gitops/envs/assistant-secured; only cluster admins mint tokens there) and gets
-#     client role openshell-cli:openshell-admin (the role the gateway checks) and audience openshell-cli. Tokens live
-#     20 minutes; there is no refresh token: scripts/openshell-login.sh takes a new one. ---
-OCID="$(cuuid openshell-cli)"
-if [ -n "$OCID" ]; then
-  PJSON="$(jq -nc '{clientId:"openshell-provisioner", name:"OpenShell gateway admin for assistant provisioning",
+# --- OpenShell admins without a browser and without a secret: openshell-provisioner, the admin identity of
+#     scripts/assistant-provision.sh (ServiceAccount openshell/openshell-provisioner; only cluster admins mint tokens
+#     there), and assistant-ops, the runner that does Showcase 4's admin steps for the Showroom Terminal (ServiceAccount
+#     parasol-assistant-ops/assistant-ops, gitops/envs/assistant-ops). Each authenticates with a short-lived token of
+#     its ServiceAccount (federated-jwt, subject pinned) and gets client role openshell-cli:openshell-admin (the role the
+#     gateway checks) and audience openshell-cli. Tokens live 20 minutes; there is no refresh token:
+#     scripts/openshell-login.sh takes a new one. ---
+osh_admin_client() {  # osh_admin_client <clientId> <name> <ServiceAccount subject>
+  local id="$1" json cid sa
+  json="$(jq -nc --arg id "$id" --arg name "$2" --arg sub "$3" '{clientId:$id, name:$name,
     enabled:true, protocol:"openid-connect", publicClient:false, clientAuthenticatorType:"federated-jwt",
     serviceAccountsEnabled:true, standardFlowEnabled:false, implicitFlowEnabled:false, directAccessGrantsEnabled:false,
     fullScopeAllowed:false,
-    attributes:{"jwt.credential.issuer":"openshift-sa", "jwt.credential.sub":"system:serviceaccount:openshell:openshell-provisioner",
+    attributes:{"jwt.credential.issuer":"openshift-sa", "jwt.credential.sub":$sub,
       "access.token.lifespan":"1200", "standard.token.exchange.enabled":"false"},
     defaultClientScopes:["basic","roles"], optionalClientScopes:[]}')"
-  PCID="$(cuuid openshell-provisioner)"
-  if [ -z "$PCID" ]; then
-    kc -X POST "$API/clients" -d "$PJSON" -o /dev/null -w "client openshell-provisioner create http=%{http_code}\n"
-    PCID="$(cuuid openshell-provisioner)"
+  cid="$(cuuid "$id")"
+  if [ -z "$cid" ]; then
+    kc -X POST "$API/clients" -d "$json" -o /dev/null -w "client $id create http=%{http_code}\n"
+    cid="$(cuuid "$id")"
   else
-    kc -X PUT "$API/clients/$PCID" -d "$PJSON" -o /dev/null -w "client openshell-provisioner update http=%{http_code}\n"
+    kc -X PUT "$API/clients/$cid" -d "$json" -o /dev/null -w "client $id update http=%{http_code}\n"
   fi
-  kc "$API/clients/$PCID/protocol-mappers/models" | jq -e '.[] | select(.name=="audience-openshell-cli")' >/dev/null \
-    || kc -X POST "$API/clients/$PCID/protocol-mappers/models" -d '{"name":"audience-openshell-cli","protocol":"openid-connect",
+  kc "$API/clients/$cid/protocol-mappers/models" | jq -e '.[] | select(.name=="audience-openshell-cli")' >/dev/null \
+    || kc -X POST "$API/clients/$cid/protocol-mappers/models" -d '{"name":"audience-openshell-cli","protocol":"openid-connect",
       "protocolMapper":"oidc-audience-mapper","config":{"included.client.audience":"openshell-cli","access.token.claim":"true",
-      "id.token.claim":"false","introspection.token.claim":"true"}}' -o /dev/null -w "openshell-provisioner audience openshell-cli http=%{http_code}\n"
+      "id.token.claim":"false","introspection.token.claim":"true"}}' -o /dev/null -w "$id audience openshell-cli http=%{http_code}\n"
+  sa="$(kc "$API/clients/$cid/service-account-user" | jq -r .id)"
+  kc -X POST "$API/users/$sa/role-mappings/clients/$OCID" -d "$OA" -o /dev/null -w "$id -> openshell-cli:openshell-admin http=%{http_code}\n"
+  kc -X POST "$API/clients/$cid/scope-mappings/clients/$OCID" -d "$OA" -o /dev/null -w "$id scope openshell-cli:openshell-admin http=%{http_code}\n"
+}
+OCID="$(cuuid openshell-cli)"
+if [ -n "$OCID" ]; then
   OA="$(kc "$API/clients/$OCID/roles/openshell-admin" | jq -c '[.]')"
-  PSA="$(kc "$API/clients/$PCID/service-account-user" | jq -r .id)"
-  kc -X POST "$API/users/$PSA/role-mappings/clients/$OCID" -d "$OA" -o /dev/null -w "openshell-provisioner -> openshell-cli:openshell-admin http=%{http_code}\n"
-  kc -X POST "$API/clients/$PCID/scope-mappings/clients/$OCID" -d "$OA" -o /dev/null -w "openshell-provisioner scope openshell-cli:openshell-admin http=%{http_code}\n"
+  osh_admin_client openshell-provisioner "OpenShell gateway admin for assistant provisioning" \
+    system:serviceaccount:openshell:openshell-provisioner
+  osh_admin_client assistant-ops "OpenShell gateway admin for the Showroom Terminal's Showcase 4 steps" \
+    system:serviceaccount:parasol-assistant-ops:assistant-ops
 else
-  echo "client openshell-cli missing (scripts/portal-users.sh): openshell-provisioner not created"
+  echo "client openshell-cli missing (scripts/portal-users.sh): openshell-provisioner and assistant-ops not created"
 fi
 
 # --- audience mappers: who may exchange whose token ---

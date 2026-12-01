@@ -97,6 +97,8 @@ spec:
           imagePullPolicy: IfNotPresent
           env:
             - {name: RUNCOMMAND, value: /opt/showroom/start.sh}
+            # Showcase 4's admin steps run on the assistant-ops runner (scripts/assistant-ops.sh); the Terminal only calls it
+            - {name: ASSISTANT_OPS_URL, value: "http://assistant-ops.parasol-assistant-ops.svc.cluster.local:8080"}
           ports:
             - {containerPort: 7681, name: ttyd}
           volumeMounts:
