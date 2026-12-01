@@ -52,7 +52,7 @@ window.DEMO = {
     { n: 3, group: 'business', title: 'The confidential document', page: '05-showcase3-confidential-document.html',
       line: 'An adjuster asks the knowledge base about plans that only claims managers may read.' },
     { n: 4, group: 'business', title: "Marcus's own assistant", page: '06-showcase4-own-assistant.html',
-      line: "A manager's personal assistant reads his mail at night. A vendor's mail asks it to release a payout." },
+      line: "A manager's personal assistant reads his mail at night. A vendor's mail asks it for a customer's claim details." },
     { n: 5, group: 'operations', title: 'The night shift', page: '07-showcase5-night-shift.html',
       line: "A contractor's account is scripted at 3 a.m. to drain the token budget. The operator names it and switches it off." },
     { n: 6, group: 'delivery', title: 'Supply chain, signing and admission', page: '08-showcase6-supply-chain.html',
