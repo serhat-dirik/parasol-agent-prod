@@ -62,6 +62,7 @@ spec:
             - --cookie-secret-file=/run/cookie/secret
             - --session-cookie-minimal         # the session cookie (it reaches OpenClaw) holds no OAuth tokens
             - --cookie-name=_assistant_marcus
+            - --cookie-expire=1h               # no re-check with Keycloak during a session: a disabled owner keeps the UI up to 1 h
             - --cookie-secure=true
             - --reverse-proxy=true
             - --skip-provider-button=true

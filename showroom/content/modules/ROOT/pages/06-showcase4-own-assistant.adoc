@@ -245,7 +245,7 @@ OpenClaw pauses a tool server after repeated failures: the tools come back withi
 . *Stop it, or its owner.* In the Keycloak admin private window, realm `parasol`:
 +
 * one assistant: *Clients*, `agent-marcus`, *Enabled* off. Marcus keeps working in the portal; his assistant gets no token: its next tool call fails, and the `os-supervisor-...` pod's log shows `Token grant failed` and `DENIED` for the MCP gateway.
-* the owner: *Users*, `marcus`, *Enabled* off. His assistant's next tool call is refused at the gateway ("agent refused (owner disabled ...)"), the night job included.
+* the owner: *Users*, `marcus`, *Enabled* off. His assistant's next tool call is refused at the gateway ("agent refused (owner disabled ...)"), the night job included. A browser already signed in to his assistant keeps its page for up to 1 hour (the sign-in cookie's lifetime); the next sign-in is refused.
 +
 Switch both back on in the same place.
 
