@@ -136,7 +136,7 @@ def main():
             # OpenShell 0.1.7 stops a sandbox whose pod went away (node restart, eviction) and never starts it again
             # (--restart-policy covers only a main-process exit). Start it; the next run scans it.
             try:
-                osh("sandbox", "start", name, "--workspace", WORKSPACE)
+                osh("sandbox", "start", name, "--workspace", WORKSPACE, timeout=240)   # returns when Ready (Job: 300 s)
                 print(f"MEMORY:SCAN sandbox={name} owner={owner} started (was Stopped)", flush=True)
             except Exception as e:
                 print(f"MEMORY:SCAN-ERROR sandbox={name} owner={owner} start: {type(e).__name__}: {str(e)[:300]}",

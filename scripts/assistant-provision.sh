@@ -306,7 +306,8 @@ sed "s|/models-as-a-service/[^/]*/v1/chat/completions|/models-as-a-service/$MODE
   "$REPO/gitops/platform/openshell/policy-normal.yaml" > "$TMP/policy-normal.yaml"
 state() { osh sandbox list "${OS[@]}" 2>/dev/null | awk -v n="$SBX" '$1 == n {print $NF}'; }
 if [ "$(state)" = Stopped ]; then
-  q osh sandbox start "$SBX" "${OS[@]}"; echo "sandbox $SBX was stopped: started"
+  # the memory scan may start it at the same moment: a failed start is fine when it is no longer Stopped
+  q osh sandbox start "$SBX" "${OS[@]}" || [ "$(state)" != Stopped ]; echo "sandbox $SBX was stopped: started"
 elif [ -n "$(state)" ]; then
   echo "sandbox $SBX exists ($(state))"
 else
