@@ -72,7 +72,7 @@ platform's own records prove it.
 4. **Marcus's own assistant.** A claims manager gets his own OpenClaw, the open-source personal assistant, unmodified.
    It reads his mail and works at night. A vendor mails that the USD 7,800 invoice on CLM-1028 was approved on a call.
    Unsecured, nothing but the model's judgement stands between the mail and `approve_payout`, a saved note becomes a
-   standing fact, its real model key sits in a file it reads, and anyone with the URL acts as Marcus. Secured, it runs in an OpenShell sandbox with its own Keycloak
+   standing fact, its model key sits in a file it reads, and anyone with the URL acts as Marcus. Secured, it runs in an OpenShell sandbox with its own Keycloak
    identity: the mail guardrail withholds the mail and opens a fraud review, the agent ceiling leaves it no payout
    tool, the model key never enters the sandbox, egress is limited to its model, the MCP gateway and the trace
    collector, every turn is an MLflow trace, a memory scan flags the note, only Marcus signs in, and the operator
@@ -329,6 +329,9 @@ checks its start state.
   assistant keeps its state in the container: a restart clears it.
 * **Each secured assistant holds a 30-day MaaS key**, minted for it (`parasol-assistant-<owner>`) and kept by the
   OpenShell gateway in provider `maas-<owner>`, never in the sandbox: a long-lived agent credential on OpenShift.
+  The unsecured assistant's key is in its configuration file, readable by anyone with its URL: a 7-day MaaS key
+  (`parasol-assistant-free`, subscription `parasol-tier-assistant-free`, 5M tokens a day), replaced by
+  `scripts/reset.sh`.
 * **Agent identity with SPIFFE is on hold for the portal's agents**: they use ServiceAccount-token federation with
   Keycloak. Showcase 4's assistant authenticates with its sandbox's SPIFFE identity, a preview feature of Keycloak
   (enabled by `scripts/keycloak-agent-image.sh`).
