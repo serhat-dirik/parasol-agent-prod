@@ -59,6 +59,15 @@ forget)
     osh sandbox exec "$OWNER" --workspace "$WS" --no-tty -- \
       sh -c 'cd /sandbox/.openclaw/workspace && rm -rf MEMORY.md DREAMS.md memory'
     echo "memory: MEMORY.md, DREAMS.md and memory/ removed"
+    # A note can also land in USER.md (the memory scan reads it): the persona files go back to what was provisioned,
+    # uploaded one at a time from outside the Git tree, as scripts/assistant-provision.sh does.
+    P="$OS_TMP"   # removed on exit by scripts/openshell-cli.sh
+    for f in "$(dirname "$0")"/../gitops/envs/assistant-common/persona/*; do
+      n="$(basename "$f")"; cp "$f" "$P/$n"
+      osh sandbox exec "$OWNER" --workspace "$WS" --no-tty -- rm -f "/sandbox/.openclaw/workspace/$n" >/dev/null
+      osh sandbox upload "$OWNER" --workspace "$WS" "$P/$n" "/sandbox/.openclaw/workspace/$n" >/dev/null
+    done
+    echo "persona: $(cd "$(dirname "$0")/../gitops/envs/assistant-common/persona" && echo *) as provisioned"
     # The job keeps its own notes between runs (OpenClaw's automation scratch and last result: which INBOX ids it
     # handled, what it decided). A new job starts without them; the mail ids start again at INBOX/1 after a reset.
     id="$(job_id)"
