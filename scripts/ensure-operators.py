@@ -115,8 +115,14 @@ def main():
                 if (ip and old and
                         oc("get", "installplan", ip, "-n", ns, "-o", "jsonpath={.status.phase}", check=False) == "Failed" and
                         oc("get", "csv", old, "-n", ns, "-o", "jsonpath={.status.phase}", check=False) == "Replacing"):
+                    # OLM re-resolves only once the failed plan and the Pending CSV are gone and the Subscription
+                    # status names the running CSV again; deleting the InstallPlan alone leaves it UpgradePending.
                     print(f"  {pkg}: the upgrade to {name} failed (InstallPlan {ip}); {old} keeps running and is used."
-                          f" To retry the upgrade: oc delete installplan {ip} -n {ns}")
+                          f" To retry it, with the operator pod Running:\n"
+                          f"    oc delete installplan {ip} -n {ns}; oc delete csv {name} -n {ns}\n"
+                          f"    oc patch subscription {sub['metadata']['name']} -n {ns} --subresource=status --type=merge"
+                          f" -p '{{\"status\":{{\"currentCSV\":\"{old}\",\"installedCSV\":\"{old}\","
+                          f"\"state\":\"AtLatestKnown\",\"installPlanRef\":null,\"installplan\":null}}}}'")
                     phase = "Succeeded"
             if phase == "Succeeded":
                 done.add(pkg)
