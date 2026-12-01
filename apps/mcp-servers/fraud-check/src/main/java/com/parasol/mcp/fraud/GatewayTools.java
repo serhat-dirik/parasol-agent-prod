@@ -155,7 +155,7 @@ public class GatewayTools {
         if (t == null || DISABLED.equals(t.token())) {
             return t == null ? null : DISABLED;
         }
-        if (exchanged.size() > 500) {   // ponytail: sweep on insert, a real cache if callers ever number thousands
+        if (exchanged.size() > 500) {   // expired entries are swept on insert; enough for a few hundred callers
             Instant now = Instant.now();
             exchanged.values().removeIf(v -> now.isAfter(v.until()));
         }

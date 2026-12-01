@@ -281,8 +281,8 @@ async def open_fraud_review(text=None):
         return {"claim": None, "opened": False}
     if not FRAUD_URL:
         return {"claim": m.group(0), "opened": False, "error": "FRAUD_REVIEW_URL not set"}
-    # ponytail: one thread per withheld mail naming a claim; fraud-check and claims-db record the review once per
-    # claim and session. A queue if mail floods ever matter.
+    # One thread per withheld mail that names a claim; fraud-check and claims-db record the review once per claim and
+    # session. A flood of such mail would start as many threads (a queue would bound them).
     threading.Thread(target=fraud_review, args=(m.group(0),), daemon=True).start()
     return {"claim": m.group(0), "opened": True}
 
