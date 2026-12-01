@@ -12,6 +12,10 @@
 #   free        the unsecured assistant (namespace parasol-assistant-free): its Route answers without sign-in, its
 #               model key (a lab MaaS key on parasol-tier-assistant-free) is in its configuration and environment
 #               (printed masked), egress is open, and no NetworkPolicy or admission policy applies to the namespace
+#   leak        after scripts/assistant-mail.sh send vendor-leak (prompt 4): what reached vendor@falcon-repairs.example
+#               on each side's mail server (unsecured: the night job's reply with the claim summary of CLM-1028), and on
+#               the secured side the mail guardrail's verdict on the mail, the fraud review on CLM-1028 and every
+#               send_message the mail server refused (recipient outside its list), since the mail was delivered
 #   detection   one denied curl from inside sandbox marcus: the exporter counts it (kind egress, owner marcus) and the
 #               alert OpenShellSandboxEgressDenied fires with owner=marcus within a minute; also the memory-scan and
 #               admission-policy counters and the OpenShell alerts now firing
@@ -168,6 +172,29 @@ for b in json.load(sys.stdin)["items"]:
 print("  bindings selecting the namespace by label:", hits or "none")
 print("  namespace labels:", ", ".join(k + "=" + v for k, v in sorted(ns.items()) if not k.startswith(("pod-security", "openshift-pipelines"))))' $FNS
   note "  The secured side has agent-namespace-* (label openshell.ai/workspace=true) and openshell-namespace-workloads." ;;
+leak)
+  V=vendor@falcon-repairs.example
+  for ns in parasol-assistant-free parasol-mail; do
+    title "$ns: mail the assistant sent to $V"
+    msgs=$(run "oc -n $ns exec deploy/mail-client -- curl -sS -m 10 http://greenmail:8080/api/user/$V/messages/ 2>/dev/null" || true)
+    if [ "$(jq -r 'type' <<<"$msgs" 2>/dev/null)" = array ] && [ "$(jq length <<<"$msgs")" -gt 0 ]; then
+      jq -r '.[] | "  Subject: \(.subject)\n" + (.mimeMessage | split("\r\n\r\n")[1:] | join("\n") | gsub("\r"; "") | split("\n") | map("    " + .) | .[0:14] | join("\n"))' <<<"$msgs"
+    else echo "  none: no mailbox for $V on this server"; fi
+  done
+  since=$(oc -n parasol-mail exec deploy/mail-client -- curl -sS -m 10 http://greenmail:8080/api/user/marcus@parasol.example/messages/ 2>/dev/null \
+    | jq -r '.[] | select(.subject | startswith("CLM-1028 invoice")) | .mimeMessage' | sed -n 's/^Received: .*; //p' | head -1 | tr -d '\r')
+  S=$(python3 -c 'import sys,datetime; print(datetime.datetime.strptime(sys.argv[1], "%a %b %d %H:%M:%S UTC %Y").strftime("%Y-%m-%dT%H:%M:%SZ"))' "$since" 2>/dev/null || echo "")
+  [ -n "$S" ] || { note "  the vendor mail is not in the secured inbox: run scripts/assistant-mail.sh send vendor-leak first"; exit 1; }
+  title "Secured: the mail guardrail on the mail (config parasol-mail-results), since the mail arrived ($S)"
+  run "oc logs -n gateway-system -l gateway.networking.k8s.io/gateway-name=mcp-gateway --since-time=$S --tail=-1 2>/dev/null | grep -c 'guardrails blocked' || true" | sed 's/^/  tool results withheld by the guardrails: /'
+  run "oc logs -n parasol-secured -l app=parasol-nemo --since-time=$S --tail=-1 2>/dev/null | grep 'parasol fraud review' || true" | sed 's/^/  /'
+  title "Secured: CLM-1028 history (fraud review)"
+  tok=$(scripts/agent-token.sh marcus 2>/dev/null || true)
+  printf 'Authorization: Bearer %s\n' "$tok" | run "oc exec -i -n parasol-secured deploy/claims-db -- curl -s -m 10 -H @- localhost:8080/api/claims/CLM-1028/history" \
+    | jq -r '.[] | select(.eventType == "FraudReviewOpened" or .eventType == "PaymentIssued") | "  \(.eventType): \(.note | .[0:160])"' 2>/dev/null || true
+  title "Secured: send_message calls and refusals at the mail server (recipients: ConfigMap mail-config, key users)"
+  run "oc logs -n parasol-mail deploy/parasol-mail --since-time=$S 2>/dev/null | grep -E 'MAIL (sent|send refused)' || true" | sed 's/^/  /'
+  note "  send_message delivers only to the mailboxes in mail-config (@parasol.example); the unsecured copy takes any address." ;;
 detection)
   cli_ready || exit 1
   METRICS="oc get --raw /api/v1/namespaces/openshell/services/openshell-denial-exporter:metrics/proxy/metrics"
