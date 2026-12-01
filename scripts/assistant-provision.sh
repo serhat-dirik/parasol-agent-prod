@@ -197,7 +197,6 @@ SBX="$OWNER"
 MODEL="${ASSISTANT_MODEL_NAME:-assistant-qwen38-27b}"
 IMAGE=ghcr.io/openclaw/openclaw@sha256:00929d7ac24933c827524f6c8ef69b30cc2196afee91266a3c4ad95f16cb7300
 FIXER_IMAGE=registry.access.redhat.com/ubi9/ubi-minimal@sha256:08d4c70f1baf6537a0728656cf7942d561e74a35916509d205b6519861266352
-PY_IMAGE=registry.access.redhat.com/ubi9/python-312@sha256:5a0471c98fc10017d011c16b7615cd1d7f157d796f89eb4900ca0dc6c87384cf
 export OPENSHELL_GATEWAY="${OPENSHELL_GATEWAY:-parasol}"
 OS=(--workspace "$WS")
 osh() { openshell "$@" </dev/null; }
@@ -206,7 +205,7 @@ q() { local o; o="$("$@" 2>&1)" || { echo "$o"; echo "failed: $*"; return 1; }; 
 
 command -v openshell >/dev/null || { echo "openshell CLI 0.1.7 not on PATH"; exit 1; }
 oc get maasmodelref "$MODEL" -n models-as-a-service >/dev/null 2>&1 || { echo "MaaS model $MODEL missing (ASSISTANT_MODEL_NAME, bootstrap.sh)"; exit 1; }
-NS_T=parasol-maas-tiers PF="" TMP="$(mktemp -d)" KEY_POD="" ORPHAN_KEY=""
+PF="" TMP="$(mktemp -d)" KEY_POD="" ORPHAN_KEY=""
 cleanup() {
   # a key minted but not stored in its provider is revoked; the mint pod goes
   [ -z "$ORPHAN_KEY" ] || maas revoke "$ORPHAN_KEY" || echo "COULD NOT REVOKE MaaS key $ORPHAN_KEY: revoke it (DELETE /maas-api/v1/api-keys/$ORPHAN_KEY)"
@@ -246,31 +245,9 @@ resource_version: $(awk '/^resource_version:/ {print $2}' <<<"$cur")
   fi
 done
 
-# maas revoke-other [keep-id] | mint | revoke <id> : the assistant's MaaS keys at maas-api, from the mint pod (key value only on
-# stdout of mint, as "<id> <key>"; ids and status on stderr)
-maas() {
-  oc create token maas-tier-client -n "$NS_T" --duration=10m | oc -n "$NS_T" exec -i "$KEY_POD" -- \
-    env GW=https://maas-default-gateway-openshift-default.openshift-ingress.svc.cluster.local OWNER="$OWNER" python3 -c '
-import json, os, ssl, sys, urllib.request as u
-ctx = ssl.create_default_context(cafile="/etc/service-ca/service-ca.crt")
-tok, api, name = sys.stdin.read().strip(), os.environ["GW"] + "/maas-api/v1/api-keys", "parasol-assistant-" + os.environ["OWNER"]
-def call(method, url, body=None):
-    req = u.Request(url, None if body is None else json.dumps(body).encode(),
-                    {"Authorization": "Bearer " + tok, "content-type": "application/json"}, method=method)
-    return json.load(u.urlopen(req, context=ctx, timeout=30))
-if sys.argv[1] == "revoke-other":
-    keep = sys.argv[2] if len(sys.argv) > 2 else ""
-    for k in call("POST", api + "/search", {}).get("data", []):
-        if k["name"] == name and k["status"] == "active" and k["id"] != keep:
-            print("MaaS key %s (%s) revoked: %s" % (k["id"], name, call("DELETE", api + "/" + k["id"])["status"]), file=sys.stderr)
-elif sys.argv[1] == "mint":
-    r = call("POST", api, {"name": name, "description": "personal assistant of " + os.environ["OWNER"],
-                           "expiresIn": "30d", "subscription": "parasol-tier-assistant"})
-    print(r["id"], r["key"])
-elif sys.argv[1] == "revoke":
-    print("MaaS key %s revoked: %s" % (sys.argv[2], call("DELETE", api + "/" + sys.argv[2])["status"]), file=sys.stderr)
-' "$@"
-}
+# the assistant's MaaS keys at maas-api (scripts/maas-api-keys.sh: maas_pod, maas revoke-other [keep-id] | mint | revoke <id>)
+. "$REPO/scripts/maas-api-keys.sh"
+KEY_NAME="parasol-assistant-$OWNER" KEY_SUB=parasol-tier-assistant KEY_TTL=30d KEY_DESC="personal assistant of $OWNER"
 
 # providers: one agent-identity for every assistant (the SPIFFE ID picks the Keycloak client); one MaaS key per owner,
 # minted only when its provider is missing (a re-run keeps the key)
@@ -286,11 +263,7 @@ HAVE=0; grep -qx "maas-$OWNER" <<<"$PROVIDERS" && HAVE=1
 if [ $HAVE = 1 ] && [ "${ROTATE_MAAS_KEY:-0}" != 1 ]; then
   echo "provider maas-$OWNER exists (key kept; ROTATE_MAAS_KEY=1 replaces it)"
 else
-  oc -n "$NS_T" get configmap maas-tier-ca >/dev/null 2>&1 || oc -n "$NS_T" create configmap maas-tier-ca >/dev/null
-  oc -n "$NS_T" annotate configmap maas-tier-ca service.beta.openshift.io/inject-cabundle=true --overwrite >/dev/null
-  KEY_POD="assistant-key-$OWNER-$RANDOM"
-  oc -n "$NS_T" run "$KEY_POD" --image="$PY_IMAGE" --restart=Never --quiet --overrides='{"spec":{"volumes":[{"name":"ca","configMap":{"name":"maas-tier-ca"}}],"containers":[{"name":"'"$KEY_POD"'","image":"'"$PY_IMAGE"'","command":["sleep","300"],"volumeMounts":[{"name":"ca","mountPath":"/etc/service-ca"}]}]}}' >/dev/null
-  oc -n "$NS_T" wait --for=condition=Ready "pod/$KEY_POD" --timeout=120s >/dev/null
+  maas_pod "assistant-key-$OWNER-$RANDOM"
   [ $HAVE = 1 ] || maas revoke-other   # nothing holds them: revoke before minting
   read -r new_id MAAS_API_KEY < <(maas mint) || true
   [[ "${MAAS_API_KEY:-}" == sk-* ]] || { echo "MaaS did not return a key on parasol-tier-assistant"; exit 1; }
