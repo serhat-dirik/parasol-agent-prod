@@ -344,9 +344,9 @@ q osh settings set "$SBX" "${OS[@]}" --key ocsf_json_enabled --value true
 # The workspace PVC root (root:<fsGroup> 2775, kubelet fsGroup) needs the sticky bit: OpenClaw refuses a group-writable
 # ancestor without it, and its main process waits for it (entrypoint above). CronJob workspace-sticky-<owner> sets it
 # every 2 minutes: the only fixer shape admitted in a workspace namespace (vap-agent-pods.yaml, isFixerPod: job-controller,
-# SA ws-fixer, Job name workspace-sticky-*, this image and command), on the sandbox's node (RWO volume). It runs as root
-# (the only user that may chmod the volume root; ws-fixer keeps SCC anyuid, the admission policy pins image and command)
-# with the fsGroup as its group: without it chmod clears the setgid bit, and on the next sandbox start kubelet
+# SA ws-fixer, Job name workspace-sticky-*, this image, command, mount and securityContext, no env), on the sandbox's
+# node (RWO volume). It runs as root (the only user that may chmod the volume root; ws-fixer keeps SCC anyuid, the
+# admission policy pins the whole container) with the fsGroup as its group: without it chmod clears the setgid bit, and on the next sandbox start kubelet
 # (fsGroupChangePolicy OnRootMismatch) re-applies the fsGroup to the whole volume, which makes every OpenClaw directory
 # group-writable and OpenClaw refuses to start.
 oc get sa ws-fixer -n "$WS" >/dev/null 2>&1 || oc create sa ws-fixer -n "$WS" >/dev/null
@@ -384,7 +384,7 @@ spec:
           containers:
             - name: chmod
               image: $FIXER_IMAGE
-              command: ["sh", "-c", "chmod +t /ws && stat -c '%a %u %g' /ws"]
+              command: ["/usr/bin/sh", "-c", "/usr/bin/chmod +t /ws && /usr/bin/stat -c '%a %u %g' /ws"]
               securityContext: {runAsUser: 0, runAsGroup: $FSGROUP, allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
               volumeMounts: [{name: ws, mountPath: /ws}]
           volumes: [{name: ws, persistentVolumeClaim: {claimName: workspace-$SBX}}]
