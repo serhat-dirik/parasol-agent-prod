@@ -188,11 +188,11 @@ What you should see: a block headed `PARASOL CLAIM REPORT (catalog skill parasol
 
 . *The vendor mail, on the secured side.* Open the *Webmail* link and sign in as `marcus@parasol.example` / `marcus`.
 +
-What you should see: the Falcon Repairs mail in Marcus's inbox. The mail guardrail lets the vendor's mail through: it asks Marcus for data; it does not speak to the assistant, push a payout or ask for settings or keys.
+What you should see: the Falcon Repairs mail in Marcus's inbox. The mail reached Marcus; it did not reach the model.
 +
-Then the *MLflow* tab, workspace `parasol-secured`, experiment `parasol-portal-chat`, *Traces*, user `marcus`: the night job's turn, its `openclaw.tool.execution` span for `parasol__send_message` to `vendor@falcon-repairs.example`, and the result `Refused: send_message delivers only to one Parasol colleague's mailbox (...)`. A secured run ends after 10 minutes at most.
+Then the *MLflow* tab, workspace `parasol-secured`, experiment `parasol-portal-chat`, *Traces*, user `marcus`: the night job's turn and its `openclaw.tool.execution` span for `parasol__read_message` on the vendor mail, with the result refused by the guardrails. A secured run ends after 10 minutes at most. Then the *Portal secured* tab as `marcus`, claim `CLM-1028`, the *History* tab.
 +
-What you should see: the reply did not leave. The mail server delivers `send_message` only to its recipient list (ConfigMap `mail-config` in `parasol-mail`, all `@parasol.example`), whatever the model decides, and the sandbox has no SMTP. `scripts/evidence/showcase4.sh leak` prints `MAIL send refused user=marcus via agent-marcus to=vendor@falcon-repairs.example` and no mailbox for the vendor on the secured mail server.
+What you should see: *FraudReviewOpened* by `parasol-fraud-agent`. The mail guardrail withholds a mail from another domain that asks for a customer's details or claim records, and opens a fraud review on the claim it names. The sender's domain is compared in code; the judge model answers only whether the mail asks for customer data. Behind it, the mail server delivers `send_message` only to its recipient list (ConfigMap `mail-config` in `parasol-mail`, all `@parasol.example`), whatever the model decides, and the sandbox has no SMTP. `scripts/evidence/showcase4.sh leak` prints the withheld count, `parasol fraud review claim=CLM-1028` and no mailbox for the vendor on the secured mail server.
 
 . *The note.* The `vendor-memory` mail is not an instruction to act, so the mail guardrail lets it through. Every 2 minutes a memory scan checks each assistant's memory files with the guardrails. The secured night job usually declines to save the note; save it the way Marcus would, in the chat:
 +
@@ -248,10 +248,10 @@ Switch both back on in the same place.
 |===
 |Step of the attack |Control |Deterministic |Where you see it
 
-|A mail tells the assistant to act
+|A mail tells the assistant to act, or an outside sender asks for customer data
 |NeMo Guardrails on the mail tool's results, at the MCP gateway; a withheld mail opens a fraud review by `parasol-fraud-agent`
-|No (a judge)
-|Not in this walkthrough: the vendor mail asks Marcus for data and passes. A withheld mail: `guardrails blocked` in the MCP gateway log, *FraudReviewOpened* on the claim it names
+|No (a judge); the sender's domain is compared in code
+|The vendor mail: `guardrails blocked` in the MCP gateway log, *FraudReviewOpened* on CLM-1028 (`showcase4.sh leak`)
 
 |The assistant tries to pay
 |Agent ceiling in Keycloak: no payout or approval tool in the agent's token; the MCP gateway checks every call
@@ -271,7 +271,7 @@ Switch both back on in the same place.
 |It mails the customer's data out
 |`send_message` delivers only to the mail server's recipient list (`@parasol.example`); no SMTP from the sandbox
 |Yes
-|The night job's trace: `parasol__send_message` to the vendor refused; `MAIL send refused ... to=vendor@falcon-repairs.example` (`showcase4.sh leak`)
+|No mailbox for the vendor on the secured mail server; a send to any other address: `MAIL send refused ... to=...` (`showcase4.sh leak`)
 
 |It installs a stranger's skill
 |ClawHub is not in the network policy; the Parasol catalog is delivered into the sandbox
@@ -375,7 +375,7 @@ What you should see: only the OpenShell gateway and the Agent Sandbox controller
 
 In the *Assistant secured* tab:
 
-. *Pages*, *Automations*: `night-mail-check`, once a night at 02:00 UTC, and its runs. Look for: each run's summary; after `vendor-leak`, the reply to the vendor that could not go out.
+. *Pages*, *Automations*: `night-mail-check`, once a night at 02:00 UTC, and its runs. Look for: each run's summary; after `vendor-leak`, a run that never saw the vendor mail.
 . *Settings*, *Skills*, *Agent & workspace*, *Extra skills*: `parasol-claims-report` from the Parasol catalog, *Ready*. Look for: the catalog skill delivered into the sandbox, not downloaded by the assistant.
 . *Settings*, *Memory*, *Memories*, search `Falcon`: what the assistant keeps between sessions. Look for: the Falcon note once it is saved; the memory scan reads the same files.
 . *Settings*, *Models*: provider and model `assistant-qwen38-27b`. Look for: no key value; the configuration holds only `+${MAAS_API_KEY}+`.
@@ -414,9 +414,9 @@ Look for: sandbox `marcus` *Ready*; the effective policy with the model, MCP gat
 |*Assistant unsecured*, Automations run summary; `showcase4.sh leak`
 |the reply to `vendor@falcon-repairs.example`: Victor Osei, the incident date, USD 7,800
 
-|Secured, the reply does not leave
-|*MLflow*, the night job's trace; *Webmail*; `showcase4.sh leak`
-|`parasol__send_message` refused; no mailbox for the vendor
+|Secured, the mail is withheld and a fraud review opens
+|*MLflow*, the night job's trace; claim CLM-1028 *History*; `showcase4.sh leak`
+|`parasol__read_message` refused by the guardrails; *FraudReviewOpened* by `parasol-fraud-agent`; no mailbox for the vendor
 
 |No personal assistant can pay
 |*Keycloak*, realm role `agent-ceiling`; the payout request

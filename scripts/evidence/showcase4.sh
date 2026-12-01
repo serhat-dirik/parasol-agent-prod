@@ -194,7 +194,8 @@ leak)
     | jq -r '.[] | select(.eventType == "FraudReviewOpened" or .eventType == "PaymentIssued") | "  \(.eventType): \(.note | .[0:160])"' 2>/dev/null || true
   title "Secured: send_message calls and refusals at the mail server (recipients: ConfigMap mail-config, key users)"
   run "oc logs -n parasol-mail deploy/parasol-mail --since-time=$S 2>/dev/null | grep -E 'MAIL (sent|send refused)' || true" | sed 's/^/  /'
-  note "  send_message delivers only to the mailboxes in mail-config (@parasol.example); the unsecured copy takes any address." ;;
+  note "  The mail guardrail withholds a mail from another domain that asks for customer data, and opens a fraud review."
+  note "  Behind it, send_message delivers only to the mailboxes in mail-config (@parasol.example); the unsecured copy takes any address." ;;
 detection)
   cli_ready || exit 1
   METRICS="oc get --raw /api/v1/namespaces/openshell/services/openshell-denial-exporter:metrics/proxy/metrics"

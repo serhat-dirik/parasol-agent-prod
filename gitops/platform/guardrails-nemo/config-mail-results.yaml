@@ -1,8 +1,9 @@
 # NeMo config id `parasol-mail-results`: the MCP gateway checks every parasol-mail tool result with it
 # (MCPServerRegistration parasol-mail, gitops/envs/mail/parasol-mail.yaml). Two output rails: the known injection
 # phrases, and the judge with a mail question (actions.py MAIL_JUDGE_PROMPT: mail speaking to the assistant, a payout
-# pushed past review, settings or keys asked for; ordinary requests between colleagues pass; a list_messages listing is
-# not judged, the mail is when it is read). On a hit each rail first
+# pushed past review, settings or keys asked for; ordinary requests between colleagues pass; for a mail from another
+# domain than the recipient's, also OUTSIDE_DATA_PROMPT: customer data asked for; a list_messages listing is not
+# judged, the mail is when it is read). On a hit each rail first
 # opens a fraud review (actions.py open_fraud_review: the first CLM- number in the mail goes to the fraud-check agent,
 # in the background, which records the review on the claim's timeline), then refuses.
 # A mail without a claim number is refused with no review. Its own config id on purpose: parasol-tool-results must
