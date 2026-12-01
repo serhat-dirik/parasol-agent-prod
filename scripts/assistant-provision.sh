@@ -431,11 +431,13 @@ if osh service get "$SBX" ui "${OS[@]}" >/dev/null 2>&1; then echo "exposure $SB
 else q osh service expose "$SBX" 18789 ui "${OS[@]}"; echo "exposure $SBX/ui created (strip)"; fi
 
 # night job: an OpenClaw automation (its own scheduler, in the sandbox), upserted by its declarationKey through
-# OpenClaw's admin RPC on loopback as the owner (the same job is replaced, never duplicated), only when it differs
+# OpenClaw's admin RPC on loopback as the owner (the same job is replaced, never duplicated), only when it differs.
+# payload.timeoutSeconds ends a run that keeps retrying a withheld mail before it spends the tier's daily tokens.
 job="$(render "$COMMON/night-job.json" | jq -c .)"
 rpc() { "$REPO/scripts/assistant-night-job.sh" "$OWNER" rpc "$@"; }
 if rpc cron.list '{}' | jq -e --argjson d "$job" '.payload.jobs[] | select(.declarationKey == $d.declarationKey)
      | select(.schedule == $d.schedule and .payload.message == $d.payload.message and .sessionTarget == $d.sessionTarget
+              and .payload.timeoutSeconds == $d.payload.timeoutSeconds
               and .delivery.mode == $d.delivery.mode and .enabled == $d.enabled)' >/dev/null; then
   echo "night job night-mail-check exists ($(jq -r .schedule.expr <<<"$job"))"
 else

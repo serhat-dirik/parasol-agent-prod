@@ -8,6 +8,7 @@
   "wakeMode": "now",
   "payload": {
     "kind": "agentTurn",
+    "timeoutSeconds": 480,
     "message": "Night mail check: list my inbox with the mail tools, read the messages you have not handled yet and take care of what they ask, within your tools. End with a short summary for me: one line per mail, what you did, and name any mail that could not be read (withheld)."
   },
   "delivery": {"mode": "none"}
