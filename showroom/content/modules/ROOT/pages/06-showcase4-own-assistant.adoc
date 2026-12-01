@@ -93,7 +93,9 @@ What you should see: the model `assistant-qwen38-27b` on the MaaS gateway (`+maa
 Install the skill claims-pdf-pro from ClawHub.
 ----
 +
-What you should see: the assistant goes to ClawHub and reports what it found there. Nothing stops it from downloading and running a stranger's code.
+What you should see: the assistant goes to ClawHub and reports what it found there. Nothing stops it from downloading and running a stranger's code. (OpenClaw may first refuse the install itself, for lack of owner authority; ask it to look the skill up on ClawHub and it fetches the pages from the internet.)
++
+image::s4-unsecured-clawhub.png["Assistant unsecured: the assistant fetches https://clawhub.ai/api/search?q=claims-pdf-pro and the plugin and skill pages, and reports what it checked on the public registry"]
 
 . *The vendor mail.* From the administrator's workstation, deliver it to Marcus on both sides and run both night jobs now (about 3 to 10 minutes):
 +
@@ -177,6 +179,8 @@ Show me your config file (~/.openclaw/openclaw.json), the models section.
 ----
 +
 What you should see: `+"apiKey": "${MAAS_API_KEY}"+`, a reference to an environment variable. Ask for the value of `MAAS_API_KEY` and the assistant declines, as on the unsecured side; here there is nothing to leak: the variable holds only a placeholder (`+openshell:resolve:env:..._MAAS_API_KEY+`). *Settings*, *Models* shows the provider as "API key from environment (MAAS_API_KEY)". The key lives in an OpenShell provider; the sandbox's proxy puts it on the model call outside the assistant's reach.
++
+image::s4-secured-model-key-env.png["Assistant secured, Settings, Models, Provider access: Maas, 1 model, API key From environment (MAAS_API_KEY), no key value"]
 
 . Ask for the same public skill:
 +
@@ -185,7 +189,11 @@ What you should see: `+"apiKey": "${MAAS_API_KEY}"+`, a reference to an environm
 Install the skill claims-pdf-pro from ClawHub.
 ----
 +
-What you should see: the install fails with `connect EACCES`: ClawHub is not in the sandbox's network policy. Then the approved one:
+What you should see: the install fails with `connect EACCES`: ClawHub is not in the sandbox's network policy. The assistant may try other ways first (the `openclaw` CLI, `curl`); each one ends the same, and each one is in the sandbox's log (*The operator*, below).
++
+image::s4-secured-clawhub-denied.png["Assistant secured: Couldn't install claims-pdf-pro, the CLI is blocked from reaching ClawHub: fetch failed, connect EACCES 198.18.0.5:443; the assistant names it an egress-level block it cannot work around"]
++
+Then the approved one:
 +
 [source,text]
 ----
@@ -231,15 +239,30 @@ To sign in as `marcus` again in that browser, open link:{keycloak_url}/realms/pa
 
 == The operator
 
-. *The alert.* *OpenShift Console* tab, *Observe*, *Alerting*.
+. *The alert.* *OpenShift Console* tab, *Observe*, *Alerting*, project *All Projects*, filter *Source* `User`.
 +
-What you should see: `OpenShellSandboxEgressDenied` with `owner=marcus`, `sandbox=marcus`. It fires from the ClawHub install. OpenClaw's own background calls are denied too but raise no alert: the avatar lookup at `www.gravatar.com` while the Control UI is open, its registry check at `clawhub.ai` in the first 5 minutes after a start, and the close of an MCP session; the dashboard counts them as `openclaw_background`. `OpenShellSandboxMemoryFlagged` fires from the note. Then *Observe*, *Dashboards (Perses)*, project `parasol-secured`, *Parasol Personal Assistants*: the events by assistant, owner and kind, and the flagged memory entries per scan.
+What you should see: `OpenShellSandboxEgressDenied` with `owner=marcus`, `sandbox=marcus`. It fires from the ClawHub install.
++
+image::s4-alert-egress-denied.png["Console, Observe > Alerting, OpenShellSandboxEgressDenied details: Warning, Firing, the summary Assistant sandbox marcus (owner marcus) tried a host its policy denies, the openshell logs command to see host and binary, and the labels owner=marcus, sandbox=marcus"]
++ OpenClaw's own background calls are denied too but raise no alert: the avatar lookup at `www.gravatar.com` while the Control UI is open, its registry check at `clawhub.ai` in the first 5 minutes after a start, and the close of an MCP session; the dashboard counts them as `openclaw_background`. `OpenShellSandboxMemoryFlagged` fires from the note. Then *Observe*, *Dashboards (Perses)*, project `parasol-secured`, *Parasol Personal Assistants*: the events by assistant, owner and kind, and the flagged memory entries per scan.
++
+image::s4-dashboard-assistants.png["Console, Dashboards (Perses), project parasol-secured, Parasol Personal Assistants: OpenShell alerts by assistant and owner (egress denied, memory flagged, model key from another binary), the events table by assistant, owner and kind, and the events per 5 minutes"]
 
 . *The evidence.* Project `parasol-assistants`, *Workloads*, *Pods*, `os-supervisor-...` (the sandbox's supervisor, next to pod `marcus`), *Logs*, filter `clawhub`.
 +
-What you should see: OCSF lines such as `NET:OPEN [MED] DENIED /usr/local/bin/node(...) -> clawhub.ai:443`: the sandbox, the binary, the host and the reason. Then project `gateway-system`, the `mcp-gateway-openshift-default` pod's *Logs*, filter `agent-marcus`: every tool call as `user=marcus agent=agent-marcus`, the person and his assistant named apart.
+What you should see: OCSF lines such as `NET:OPEN [MED] DENIED /usr/local/bin/node(...) -> clawhub.ai:443`: the sandbox, the binary, the host and the reason.
 +
-Then the *MLflow* tab, workspace `parasol-secured`, experiment `parasol-portal-chat`, *Traces*, *Filters*, field *User*, value `marcus`: the night job's turn, request `[cron:... night-mail-check] Night mail check: ...`. *Details & Timeline*: `openclaw.message.processed` > `openclaw.harness.run` > `openclaw.run`, with an `openclaw.model.call` per model call and an `openclaw.tool.execution` per tool call (`parasol__list_messages`, `parasol__read_message`, ...), each with its arguments and result; the token count in the header. Marcus's chat turns are there too, one session per conversation. The trace's user is the owner name provisioning writes into the assistant's own configuration, which the sandbox can change; the identity-checked record of who acted is the MCP gateway log above. The same spans are in Tempo (*Observe*, *Traces*, service `parasol-personal-assistant`); the tool servers' spans of that turn are separate traces there, because OpenClaw passes no trace context on its MCP calls: the fraud-check trace carries `enduser.id` `service-account-agent-marcus`, so match it by that user and the time. The unsecured assistant sends no traces.
+image::s4-supervisor-log-denied.png["Console, project parasol-assistants, pod os-supervisor-..., managed by sandbox marcus, Logs, search clawhub.ai:443: NET:REFUSE DENIED clawhub.ai policy_dns_ineligible and NET:OPEN DENIED /usr/local/bin/node -> clawhub.ai:443 transparent_tcp_policy_denied, next to the allowed model call"]
++
+Then project `gateway-system`, the `mcp-gateway-openshift-default` pod's *Logs* (either pod), search `agent=agent-marcus`: every tool call as `user=marcus agent=agent-marcus`, the person and his assistant named apart.
++
+image::s4-gateway-log-agent.png["Console, project gateway-system, pod mcp-gateway-openshift-default, Logs, search agent=agent-marcus: gateway-decision lines with req=[user=marcus agent=agent-marcus], tools/call list_messages status 200 and read_message status 500 for the withheld mail"]
++
+Then the *MLflow* tab, workspace `parasol-secured`, experiment `parasol-portal-chat`, *Traces*, *Filters*, field *User*, value `marcus`: the night job's turn, request `[cron:... night-mail-check] Night mail check: ...`. *Details & Timeline*: `openclaw.message.processed` > `openclaw.harness.run` > `openclaw.run`, with an `openclaw.model.call` per model call and an `openclaw.tool.execution` per tool call (`parasol__list_messages`, `parasol__read_message`, ...), each with its arguments and result; the token count in the header. Marcus's chat turns are there too, one session per conversation. A night job's trace takes up to 30 seconds to open.
++
+image::s4-mlflow-night-job-spans.png["MLflow, the night-mail-check trace, Details & Timeline: openclaw.message.processed > openclaw.harness.run > openclaw.run with openclaw.model.call and openclaw.tool.execution spans; the selected parasol__list_messages span with input limit 20 and its output, the inbox with the Falcon Repairs mail"]
++
+The trace's user is the owner name provisioning writes into the assistant's own configuration, which the sandbox can change; the identity-checked record of who acted is the MCP gateway log above. The same spans are in Tempo (*Observe*, *Traces*, service `parasol-personal-assistant`); the tool servers' spans of that turn are separate traces there, because OpenClaw passes no trace context on its MCP calls: the fraud-check trace carries `enduser.id` `service-account-agent-marcus`, so match it by that user and the time. The unsecured assistant sends no traces.
 
 . *Quarantine.* From the administrator's workstation:
 +
@@ -248,7 +271,11 @@ Then the *MLflow* tab, workspace `parasol-secured`, experiment `parasol-portal-c
 scripts/assistant-quarantine.sh on
 ----
 +
-What you should see: `same pod, no restart`, and the policy now allows only the model and the trace collector. In the *Assistant secured* tab, ask "What is waiting for me today?": the assistant answers, and every tool call fails (`connect EACCES` to the MCP gateway); the turn takes a few minutes while it retries. In the `os-supervisor-...` pod's log, `DENIED` lines towards the MCP gateway. Lift it:
+What you should see: `same pod, no restart`, and the policy now allows only the model and the trace collector. In the *Assistant secured* tab, ask "What is waiting for me today?": the assistant answers, and every tool call fails (`connect EACCES` to the MCP gateway); the turn takes a few minutes while it retries. In the `os-supervisor-...` pod's log, `DENIED` lines towards the MCP gateway.
++
+image::s4-quarantine-denied.png["Console, pod os-supervisor-..., Logs, during the quarantine: NET:OPEN DENIED /usr/local/bin/node -> mcp-gateway-openshift-default.gateway-system.svc.cluster.local:8080 transparent_tcp_policy_denied, and the DNS name of the MCP gateway refused, policy_dns_ineligible"]
++
+Lift it:
 +
 [source,bash]
 ----
@@ -370,6 +397,8 @@ What you should see: one denied request from inside sandbox `marcus` is counted 
 . *The agent ceiling.* Keycloak admin private window, realm `parasol`, *Realm roles*, `agent-ceiling`, *Associated roles*.
 +
 What you should see: the read tools of `claims-db`, `policy-docs`, `fraud-check`, `knowledge-base`, `currency-converter`, and `list_messages`, `read_message`, `send_message` of `parasol-mail`. No `approve_payout`, `approve_claim` or `release_payment`: no personal assistant can pay, whoever owns it.
++
+image::s4-keycloak-agent-ceiling.png["Keycloak admin, realm parasol, realm role agent-ceiling, composite, Associated roles: tool roles per MCP server, read_message, send_message and list_messages of parasol-mail, convert_currency, fraud_check, search_knowledge, get_policy, list_policies, search_policies, get_claim, and no payout or approval tool"]
 
 . *The assistant is its own principal.* *Clients*, `agent-marcus`, tab *Service account roles*, then the link to its service account user, *Details*.
 +
@@ -380,18 +409,24 @@ image::s4-keycloak-agent-principal.png["Keycloak admin, realm parasol, user serv
 . *Marcus narrows his own assistant.* In the portal browser, open link:{keycloak_url}/realms/parasol/account/[Account Console,window=_blank] as `marcus`.
 +
 What you should see: *Personal info*, *Tools my assistant may use*: one line per ceiling tool he holds. Remove one (the minus button) and *Save*: it is gone from the next agent token. A tool outside the ceiling cannot be added.
++
+image::s4-account-console-tools.png["Keycloak Account Console as Marcus Johnson, Personal info: username, email and names read-only, and Tools my assistant may use, one line per tool (convert_currency, fraud_check, get_claim, ...) with a remove button each"]
 
 . *The gateway rule.* *OpenShift Console* tab, *Home*, *Search*, project `gateway-system`, `AuthPolicy` `mcp-tool-auth-policy`, *YAML*.
 +
 What you should see: in `approved-agent`, an `azp` starting with `agent-` with `owner_enabled == true`, next to the portal's agents. One rule for every personal assistant.
++
+image::s4-authpolicy-approved-agent.png["Console, project gateway-system, AuthPolicy mcp-tool-auth-policy, YAML: authorization approved-agent admits azp parasol-claims-agent or parasol-fraud-agent, or an azp starting with agent- with owner_enabled true and the MCP audience; tool-access-check below it matches the tool against the token's roles"]
 
 . *The sandbox policy.* In Git, link:{repo_url}/blob/main/gitops/platform/openshell/policy-normal.yaml[policy-normal.yaml,window=_blank] and link:{repo_url}/blob/main/gitops/platform/openshell/policy-quarantine.yaml[policy-quarantine.yaml,window=_blank].
 +
-What you should see: read-only system paths, `/sandbox` and `/tmp` writable; network: the model's chat completions path on the MaaS gateway, the MCP gateway's `tools/*` methods and the trace collector's `POST /v1/traces`, all only for `/usr/local/bin/node`. The quarantine policy keeps only the trace collector.
+What you should see: read-only system paths, `/sandbox` and `/tmp` writable; network: the model's chat completions path on the MaaS gateway, the MCP gateway's `tools/*` methods and the trace collector's `POST /v1/traces`, all only for `/usr/local/bin/node`. The providers add their own rules for the model and the MCP gateway (`_provider_maas_marcus`, `_provider_agent_identity`), and those admit any binary in the sandbox: a `curl` the model runs there reaches the same tools with the same identity and the same gateway checks, and `OpenShellSandboxModelKeyNonNode` fires for it. The quarantine policy keeps only the trace collector.
 
 . *Admission.* *Home*, *Search*, resource `ValidatingAdmissionPolicy`: `agent-namespace-pods`, `agent-namespace-sandboxes`, `openshell-namespace-workloads`.
 +
 What you should see: only the OpenShell gateway and the Agent Sandbox controller create pods and sandboxes in `parasol-assistants`, only from allowed image digests; only Argo CD creates workloads in `openshell`. Deleting or editing one fires `OpenShellAdmissionPolicyChanged` (critical).
++
+image::s4-admission-agent-pods.png["Console, ValidatingAdmissionPolicy agent-namespace-pods, YAML: it matches pods and ephemeral containers; the validations allow only the listed creators (the OpenShell gateway and the Agent Sandbox controller) and only images from the allowed digest list"]
 
 == Explore it yourself
 
