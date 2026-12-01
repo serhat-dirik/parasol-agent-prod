@@ -58,9 +58,9 @@ cli_ready() {  # port-forward to the gateway (if none) and a signed-in CLI
   return 1
 }
 
+trap cleanup EXIT   # every topic: a port-forward started by cli_ready, a probe pod, a hello sandbox
 case "${1:-}" in
 openshell)
-  trap cleanup EXIT
   title "No Route to the gateway; ingress only through NetworkPolicy openshell-gateway-private"
   run "oc get route -n openshell -o custom-columns=ROUTE:.metadata.name,SERVICE:.spec.to.name --no-headers" | sed 's/^/  /'
   oc get route -n openshell -o jsonpath='{range .items[*]}{.spec.to.name}{"\n"}{end}' | grep -qx openshell \
@@ -101,7 +101,6 @@ for p in json.load(sys.stdin)["items"]:
   case "$out" in *curl_exit=28*) note "  curl 28 = timed out: the NetworkPolicy drops it before the gateway sees a request." ;;
                  *) echo "  NOT a timeout: the gateway is reachable from outside the allowed pods." ;; esac ;;
 signin)
-  trap cleanup EXIT
   HOST=$(oc get route assistant-marcus -n openshell -o jsonpath='{.spec.host}')
   title "Sign-in at https://$HOST (oauth2-proxy, Keycloak public client assistant-ui-marcus, owner marcus only)"
   for u in marcus rebecca nina.contractor; do

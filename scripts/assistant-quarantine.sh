@@ -48,7 +48,7 @@ on)
   echo "assistant of $OWNER quarantined ($(same_pod))" ;;
 off)
   # the model path of policy-normal: the one the model provider's rule allows (it follows ASSISTANT_MODEL_NAME)
-  model="$(full | grep -o '/models-as-a-service/[^/"]*/v1/chat/completions' | head -1 | cut -d/ -f3)"
+  model="$(full | grep -o '/models-as-a-service/[^/"]*/v1/chat/completions' | head -1 | cut -d/ -f3 || true)"
   model="${model:-${ASSISTANT_MODEL_NAME:-assistant-qwen38-27b}}"
   sed "s|/models-as-a-service/[^/]*/v1/chat/completions|/models-as-a-service/$model/v1/chat/completions|" \
     "$REPO/gitops/platform/openshell/policy-normal.yaml" > "$OS_TMP/policy-normal.yaml"

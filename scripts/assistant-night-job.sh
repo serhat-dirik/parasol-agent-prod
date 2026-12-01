@@ -2,7 +2,8 @@
 # assistant-night-job.sh [--free] <owner> run|last|forget|rpc <method> [params-json] : the night job and the memory of
 # <owner>'s assistant (OpenClaw automation night-mail-check, set by scripts/assistant-provision.sh in sandbox <owner>;
 # with --free the unsecured copy, Deployment assistant-<owner> in parasol-assistant-free)
-#   run     start it now and wait for the run (up to 10 min); prints the run's status and the assistant's summary
+#   run     start it now and wait for the run (up to 10 min); prints the run's status and the assistant's summary;
+#           exit 1 when no completion status arrived in that time
 #   last    the latest run's status and summary
 #   forget  back to the start state: long-term memory (MEMORY.md, DREAMS.md, memory/) removed; the unsecured
 #           assistant keeps everything in its container, so --free restarts it (memory and sessions gone, about 2 min).
@@ -93,6 +94,9 @@ run)
     case "$out" in *completion=succeeded*|*completion=failed*|*completion=unknown*) break ;; esac
     echo "  running ($((i * 10))s)"; sleep 10
   done
-  echo "$out" ;;
+  echo "$out"
+  case "$out" in *completion=succeeded*|*completion=failed*|*completion=unknown*) ;;
+    *) echo "night job: no completion status after 10 min (run $run; scripts/assistant-night-job.sh $OWNER last)"; exit 1 ;;
+  esac ;;
 *) awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"; exit 1 ;;
 esac
