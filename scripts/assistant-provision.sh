@@ -11,7 +11,8 @@
 #    within realm role agent-ceiling, narrowed by the owner's agent_tools ticks); an audience mapper adds the MCP
 #    gateway resource (https://mcp.apps.<domain>/mcp)
 #  - its service-account user carries type=agent and owner=<owner> (admin-only attributes) and is in group agents
-#  - the owner gets account roles view-profile and manage-account (Account Console; names and email stay admin-only),
+#  - the owner gets account roles view-profile and manage-account, and the account-console client its default scopes
+#    (Account Console; names and email stay admin-only),
 #    and, when the client is first created, agent_tools ticks = every ceiling tool the owner holds
 #  - public client assistant-ui-<owner> (PKCE S256, no secret) for the sign-in in front of the assistant
 #    (gitops/envs/assistant-secured, Route assistant-<owner> in namespace openshell)
@@ -153,6 +154,13 @@ kc -X PUT "$API/users/$SA/groups/$GID" -o /dev/null -w "$CLIENT principal in gro
 ACC="$(cuuid account)"
 AR="$(for r in view-profile manage-account; do kc "$API/clients/$ACC/roles/$r"; done | jq -s -c .)"
 kc -X POST "$API/users/$OID/role-mappings/clients/$ACC" -d "$AR" -o /dev/null -w "$OWNER -> account view-profile, manage-account http=%{http_code}\n"
+# The realm import leaves the built-in account-console client without default scopes: its token then has no sub and no
+# account roles, and the Account Console answers 403. Give it Keycloak's standard ones.
+ACC_UI="$(cuuid account-console)"
+for s in basic roles profile email; do
+  SID="$(kc "$API/client-scopes" | jq -r --arg n "$s" '.[]|select(.name==$n)|.id')"
+  kc -X PUT "$API/clients/$ACC_UI/default-client-scopes/$SID" -o /dev/null -w "account-console default scope $s http=%{http_code}\n"
+done
 
 # --- the owner's initial ticks, only when the assistant is created: every ceiling tool the owner holds (a re-run never
 #     re-ticks what the owner unticked) ---
