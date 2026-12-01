@@ -328,10 +328,14 @@ else
 fi
 for i in $(seq 1 60); do [ "$(state)" = Ready ] && break; echo "  sandbox $SBX: $(state) ($((i * 5))s)"; sleep 5; done
 [ "$(state)" = Ready ] || { echo "sandbox $SBX not Ready after 5 min"; exit 1; }
-# a model switch (scripts/switch-agent-model.sh --role assistant): policy-normal again, on the new model path; a
-# quarantined sandbox (policy-quarantine has no model rule of its own) is left as it is
-cur="$(osh policy get "$SBX" "${OS[@]}" --full -o json | jq -r '.policy.network_policies.maas.endpoints[0].rules[0].allow.path // empty')"
-if [ -n "$cur" ] && [ "$cur" != "/models-as-a-service/$MODEL/v1/chat/completions" ]; then
+# a model switch (scripts/switch-agent-model.sh --role assistant) or another trace collector host (or none yet):
+# policy-normal again, on the new model path; a quarantined sandbox (policy-quarantine has no model rule of its own) is
+# left as it is
+live="$(osh policy get "$SBX" "${OS[@]}" --full -o json)"
+cur="$(jq -r '.policy.network_policies.maas.endpoints[0].rules[0].allow.path // empty' <<<"$live")"
+col="$(awk '/^  otel_collector:/ {f = 1} f && /host:/ {print $NF; exit}' "$TMP/policy-normal.yaml")"
+if [ -n "$cur" ] && { [ "$cur" != "/models-as-a-service/$MODEL/v1/chat/completions" ] ||
+                      [ "$(jq -r '.policy.network_policies.otel_collector.endpoints[0].host // empty' <<<"$live")" != "$col" ]; }; then
   q osh policy set "$SBX" "${OS[@]}" --policy "$TMP/policy-normal.yaml" --wait; echo "sandbox $SBX: policy-normal on model $MODEL (was $cur)"
 fi
 # OCSF-JSON lines in the supervisor log: the source of the sandbox alerts (gitops/platform/openshell/denial-exporter)
@@ -436,10 +440,16 @@ else q osh service expose "$SBX" 18789 ui "${OS[@]}"; echo "exposure $SBX/ui cre
 # retrying a withheld mail before it spends the tier's daily tokens.
 job="$(render "$COMMON/night-job.json" | jq -c ".payload.timeoutSeconds = $(sed -n 's/^NIGHT_JOB_TIMEOUT=//p' "$REPO/scripts/assistant-night-job.sh")")"
 rpc() { "$REPO/scripts/assistant-night-job.sh" "$OWNER" rpc "$@"; }
-if rpc cron.list '{}' | jq -e --argjson d "$job" '.payload.jobs[] | select(.declarationKey == $d.declarationKey)
+# a configuration uploaded above can restart the gateway after /healthz answered (a diagnostics or plugin change):
+# the first admin RPC is retried for up to 2 minutes
+for i in $(seq 1 12); do
+  crons="$(rpc cron.list '{}' 2>/dev/null)" && jq -e .ok <<<"$crons" >/dev/null 2>&1 && break
+  echo "  OpenClaw admin RPC in $SBX not answering yet ($((i * 10))s)"; sleep 10
+done
+if jq -e --argjson d "$job" '.payload.jobs[] | select(.declarationKey == $d.declarationKey)
      | select(.schedule == $d.schedule and .payload.message == $d.payload.message and .sessionTarget == $d.sessionTarget
               and .payload.timeoutSeconds == $d.payload.timeoutSeconds
-              and .delivery.mode == $d.delivery.mode and .enabled == $d.enabled)' >/dev/null; then
+              and .delivery.mode == $d.delivery.mode and .enabled == $d.enabled)' <<<"$crons" >/dev/null 2>&1; then
   echo "night job night-mail-check exists ($(jq -r .schedule.expr <<<"$job"))"
 else
   rpc cron.add "$job" | jq -re 'select(.ok) | (.payload.job // .payload) | "night job \(.name) set, schedule \(.schedule.expr)"' \

@@ -250,6 +250,7 @@ state)
     pol=$(run "openshell policy get marcus --workspace $NS --full -o json </dev/null" 2>/dev/null || true)
     grep -q mcp-gateway-openshift-default <<<"$pol"; check $? "policy allows the MCP gateway (quarantine off)"
     grep -q maas-default-gateway-openshift-default <<<"$pol"; check $? "policy allows the model"
+    grep -q otel-collector.observability <<<"$pol"; check $? "policy allows the trace collector"
     run "openshell sandbox provider list marcus --workspace $NS </dev/null" | awk 'NR > 1 {print $1}' | grep -qx agent-identity
     check $? "provider agent-identity attached"
     if out=$(run "openshell sandbox exec marcus --workspace $NS --no-tty -- node --input-type=module -e \"\$IDENTITY_PROBE\" </dev/null" 2>/dev/null); then prc=0; else prc=$?; fi

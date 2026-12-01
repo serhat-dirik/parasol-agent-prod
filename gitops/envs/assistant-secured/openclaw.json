@@ -21,7 +21,24 @@
   "tools": {"toolSearch": false},
   "update": {"checkOnStart": false},
   "cron": {"enabled": true},
-  "plugins": {"entries": {"admin-http-rpc": {"enabled": true}}},
+  "plugins": {
+    "allow": ["admin-http-rpc", "diagnostics-otel"],
+    "entries": {"admin-http-rpc": {"enabled": true}, "diagnostics-otel": {"enabled": true}}
+  },
+  "diagnostics": {
+    "enabled": true,
+    "otel": {
+      "enabled": true,
+      "protocol": "http/protobuf",
+      "tracesEndpoint": "http://otel-collector.observability.svc.cluster.local:4318/v1/traces",
+      "headers": {"x-parasol-owner": "@OWNER@"},
+      "serviceName": "parasol-personal-assistant",
+      "traces": true,
+      "metrics": false,
+      "logs": false,
+      "captureContent": true
+    }
+  },
   "skills": {"load": {"extraDirs": ["/sandbox/parasol-catalog/skills"]}},
   "agents": {
     "defaults": {

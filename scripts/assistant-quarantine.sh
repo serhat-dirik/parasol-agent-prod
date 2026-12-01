@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # assistant-quarantine.sh on|off|status [owner] : quarantine the secured personal assistant of <owner> (default marcus),
 # live, without restarting it (OpenShell sandbox <owner>, workspace parasol-assistants).
-#   on      sandbox policy gitops/platform/openshell/policy-quarantine.yaml (no network rules of its own) and provider
-#           agent-identity detached (its rule to the MCP gateway and the token it injects): every tool call fails, while
-#           chat keeps working through the model provider's own rule (maas-<owner>)
+#   on      sandbox policy gitops/platform/openshell/policy-quarantine.yaml (no network rule but the trace collector) and
+#           provider agent-identity detached (its rule to the MCP gateway and the token it injects): every tool call
+#           fails, while chat keeps working through the model provider's own rule (maas-<owner>)
 #   off     policy-normal.yaml (model and MCP gateway) and agent-identity attached again, then one read-only tool call
 #           from inside the sandbox must succeed (the config is not enough: the attach must reach the running OpenClaw)
 #   status  sandbox state, attached providers and the hosts the effective policy allows (provider rules included)

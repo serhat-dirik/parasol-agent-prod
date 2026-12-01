@@ -6,7 +6,8 @@ openshell_events_total{sandbox,owner,kind}
   openclaw_background    a denied OpenClaw phone-home by node (counted, no alert): telemetry, catalog, the avatar lookup
                          at www.gravatar.com (the Control UI asks for the signed-in user's avatar), and clawhub.ai in the
                          first 5 minutes of a sandbox pod (OpenClaw's registry check at start; later only an install asks),
-                         and the MCP session close (HTTP DELETE /mcp, no JSON body, which the MCP rule refuses)
+                         the MCP session close (HTTP DELETE /mcp, no JSON body, which the MCP rule refuses), and a
+                         trace export to the collector cut by a policy change (every policy allows the collector)
   provider_key_non_node  an allowed connection on a _provider_* rule from a binary other than node
   memory_flagged         a MEMORY:FLAGGED line of a finished memory-scan pod (repeats every run while the note is there)
 openshell_admission_policy_changes_total{policy}
@@ -24,6 +25,7 @@ BACKGROUND = {"telemetry.openclaw.ai", "catalog.openclaw.ai", "api.openai.com", 
 AT_START = {"clawhub.ai"}  # background only within START_GRACE seconds of the supervisor pod's creation
 START_GRACE = 300
 MCP_GATEWAY = ("mcp-gateway-openshift-default.gateway-system.svc.cluster.local", 8080)  # policy-normal.yaml's MCP host
+COLLECTOR = ("otel-collector.observability.svc.cluster.local", 4318)  # the trace collector, in every sandbox policy
 KINDS = ("egress", "openclaw_background", "provider_key_non_node", "memory_flagged")
 OWNER_LABEL = "parasol.io/owner"
 WORKSPACES = [n for n in os.environ.get("WORKSPACES", "parasol-assistants").split(",") if n]
@@ -46,6 +48,8 @@ def classify(ev, started=None):
         if (req.get("http_method") == "DELETE" and url.get("path") == "/mcp" and proc in (NODE, None)
                 and host == MCP_GATEWAY[0] and port in (None, MCP_GATEWAY[1])):
             return "openclaw_background"   # the MCP session close to the gateway, refused by the MCP rule (no JSON)
+        if (host, port) == COLLECTOR and proc in (NODE, None):
+            return "openclaw_background"   # an open export connection cut by a live policy change
         t = ev.get("time")   # no time: not known to be at start, so it alerts
         at_start = host in AT_START and started is not None and t is not None and t / 1000 - started < START_GRACE
         return "openclaw_background" if (host in BACKGROUND or at_start) and proc in (NODE, None) else "egress"
@@ -281,6 +285,10 @@ def selftest():
     assert classify({**close, "dst_endpoint": other}) == "egress"  # the same DELETE /mcp to another host alerts
     assert classify({**close, "dst_endpoint": {**gw, "port": 9090}}) == "egress"  # the gateway host on another port
     assert classify({**close, "dst_endpoint": None}) == "egress"  # no host at all
+    col = {**deny, "dst_endpoint": {"domain": COLLECTOR[0], "port": COLLECTOR[1]}, "actor": None}
+    assert classify(col) == "openclaw_background"  # an export cut by a policy change (seen with no actor)
+    assert classify({**col, "actor": {"process": {"name": "/usr/bin/curl"}}}) == "egress"  # another binary alerts
+    assert classify({**col, "dst_endpoint": {"domain": COLLECTOR[0], "port": 4317}}) == "egress"  # another port alerts
     no_time = {k: v for k, v in hub.items() if k != "time"}
     assert classify(no_time, started=1_000_000) == "egress"  # a ClawHub event without a time is not assumed at start
     key = {"class_uid": 4001, "activity_id": 1, "action_id": 1, "firewall_rule": {"name": "_provider_maas"},

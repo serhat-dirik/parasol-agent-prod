@@ -3,7 +3,15 @@
 #   - Tempo        -> OpenShift console Observe > Traces (every span from every service)
 #   - MLflow (TP)  -> OpenShift AI MLflow UI, agent turns only (prompt, tool calls, tokens)
 # The MLflow pipeline keeps a whole trace only if one of its spans is the portal's turn root
-# (ChatMessage) or carries gen_ai.agent.name (the claims agent's tool spans, the fraud-check agent).
+# (ChatMessage) or carries gen_ai.agent.name (the claims agent's tool spans, the fraud-check agent), or is a turn of a
+# secured personal assistant (OpenClaw, service parasol-personal-assistant, which sets no gen_ai.agent.name): a chat or
+# night-job turn has an openclaw.message.processed or openclaw.run span; OpenClaw's other traces (one per Control UI
+# RPC, diagnostic phases) stay in Tempo only.
+# The assistant's owner: OpenClaw puts only service.name in its resource, so it sends its owner as the OTLP header
+# x-parasol-owner (openclaw.json, rendered per sandbox by scripts/assistant-provision.sh) and the collector copies it
+# onto that service's spans as enduser.id and user.id (MLflow shows user.id as the trace's user). Its turn span
+# (openclaw.message.processed) becomes the root: a night-job turn names the cron request as its parent, a span OpenClaw
+# never exports, and MLflow shows a trace without a root as in progress, with no prompt or answer.
 # Background traffic (MCP gateway polls, health checks, detector calls) stays in Tempo only.
 # The collector image has no groupbytrace processor; tail_sampling buffers each trace itself and
 # decides 5 s after the root span arrived, or after decision_wait for a trace whose root never
@@ -42,9 +50,23 @@ spec:
       otlp:
         protocols:
           grpc: {endpoint: 0.0.0.0:4317}
-          http: {endpoint: 0.0.0.0:4318}
+          http: {endpoint: 0.0.0.0:4318, include_metadata: true}
     processors:
       batch: {}
+      attributes/assistant-owner:
+        include:
+          match_type: strict
+          services: [parasol-personal-assistant]
+        actions:
+          - {key: enduser.id, from_context: metadata.x-parasol-owner, action: upsert}
+          - {key: user.id, from_context: metadata.x-parasol-owner, action: upsert}
+      transform/assistant-turn-root:
+        error_mode: ignore
+        trace_statements:
+          - conditions:
+              - 'resource.attributes["service.name"] == "parasol-personal-assistant" and span.name == "openclaw.message.processed"'
+            statements:
+              - 'set(span.parent_span_id, SpanID(0x0000000000000000))'
       tail_sampling/agent-turns:
         decision_wait: 90s
         decision_wait_after_root_received: 5s
@@ -61,6 +83,7 @@ spec:
               span:
                 - 'name == "ChatMessage"'
                 - 'attributes["gen_ai.agent.name"] != nil'
+                - 'resource.attributes["service.name"] == "parasol-personal-assistant" and (name == "openclaw.message.processed" or name == "openclaw.run")'
     exporters:
       otlp/tempo:
         endpoint: tempo-parasol:4317
@@ -81,9 +104,9 @@ spec:
       pipelines:
         traces:
           receivers: [otlp]
-          processors: [batch]
+          processors: [attributes/assistant-owner, transform/assistant-turn-root, batch]
           exporters: [otlp/tempo]
         traces/mlflow:
           receivers: [otlp]
-          processors: [tail_sampling/agent-turns, batch]
+          processors: [attributes/assistant-owner, transform/assistant-turn-root, tail_sampling/agent-turns, batch]
           exporters: [otlphttp/mlflow]
