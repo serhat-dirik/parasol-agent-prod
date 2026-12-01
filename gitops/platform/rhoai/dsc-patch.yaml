@@ -1,6 +1,6 @@
 # The DataScienceCluster spec the demo needs: scripts/rhoai-enable.sh creates default-dsc with it when the
 # cluster has none, or merges it into the existing one (oc patch --type merge).
-# Component names verified against the OpenShift AI 3.5.1 DataScienceCluster v2 CRD.
+# Component names verified against the OpenShift AI 3.5.4 DataScienceCluster v2 CRD.
 spec:
   components:
     dashboard: {managementState: Managed}

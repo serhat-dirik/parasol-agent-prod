@@ -190,7 +190,7 @@ checks its start state.
 
 > **Connectivity Link 1.5 is required** (its MCP gateway runs the guardrails check on tool results). A cluster that
 > already runs Connectivity Link 1.4 has no upgrade path to 1.5 in OLM: delete the 1.4 Subscription and CSV, then
-> re-run `./bootstrap.sh`. Tested with OpenShift AI 3.5.2; there is no published support statement yet for OpenShift
+> re-run `./bootstrap.sh`. Tested with OpenShift AI 3.5.4; there is no published support statement yet for OpenShift
 > AI 3.5 with Connectivity Link 1.5.
 
 </details>
@@ -282,7 +282,7 @@ checks its start state.
 <details>
 <summary><b>Status and known limits</b></summary>
 
-* **Tested on** one OpenShift 4.22 lab cluster (Red Hat Demo Platform) with OpenShift AI 3.5.2 and Connectivity
+* **Tested on** one OpenShift 4.22 lab cluster (Red Hat Demo Platform) with OpenShift AI 3.5.4 and Connectivity
   Link 1.5.0, and the models in *Quick install*. The install is idempotent but has not been re-run on a second fresh
   cluster since the latest changes: if a step fails, re-run `./bootstrap.sh` and see *Troubleshooting*.
 * **Release status:** `main` is version 2 in progress; the version presented at Red Hat Dev Day UAE is tag

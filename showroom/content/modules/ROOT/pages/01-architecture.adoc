@@ -154,7 +154,7 @@ image::oai-playground.png["OpenShift AI, Gen AI studio > Playground, project Par
 [NOTE]
 .Product status
 ====
-Tested on OpenShift AI 3.5.2 with Connectivity Link 1.5. Connectivity Link 1.5 ships the MCP gateway as GA, including its guardrails checks on tool calls; there is no published support statement yet for that pair of versions. In OpenShift AI 3.5, MaaS external models and the MCP catalog are Technology Preview, and the MCP and agent catalogs are switched on by dashboard feature flags (`mcpCatalog`, `agentsCatalog`). Two gaps are named rather than hidden: the gateway answers a blocked tool result with HTTP 500 (the design describes an error result), and gateway-native guardrails on the *model* path are not supported in 3.5, so a thin proxy calls NeMo there.
+Tested on OpenShift AI 3.5.4 with Connectivity Link 1.5. Connectivity Link 1.5 ships the MCP gateway as GA, including its guardrails checks on tool calls; there is no published support statement yet for that pair of versions. In OpenShift AI 3.5, MaaS external models and the MCP catalog are Technology Preview, and the MCP and agent catalogs are switched on by dashboard feature flags (`mcpCatalog`, `agentsCatalog`). Two gaps are named rather than hidden: the gateway answers a blocked tool result with HTTP 500 (the design describes an error result), and gateway-native guardrails on the *model* path are not supported in 3.5, so a thin proxy calls NeMo there.
 ====
 
 Continue with xref:02-before-you-start.adoc[02. Before you start].
