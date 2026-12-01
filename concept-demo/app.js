@@ -1,0 +1,682 @@
+/* Concept demo. Plain JavaScript, no build step: open index.html in a browser.
+   Content lives in data/*.js. This file only draws it. */
+(function () {
+  'use strict';
+  var D = window.DEMO;
+  var app = document.getElementById('app');
+  var nav = document.getElementById('rail');
+  var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  var state = { route: 'home', cap: 1, showcase: 0, view: 'case', mode: 'unsecured', step: 0, part: 'groups',
+                rule: { who: 'rebecca', via: 'assistant', tool: 'approve_claim' }, filter: 0, sec: 'top', capView: 'platform', tstep: -1, tvar: 0, link: 'payment', playing: false };
+  var timer = null, raf = null;
+
+  var VIEWS = [['case', 'The case'], ['play', 'Play it'], ['built', 'How it is built'], ['rule', 'Try the rule'], ['record', 'The record']];
+
+  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  function sc(n) { return D.showcases.filter(function (s) { return s.n === n; })[0]; }
+  function cap(n) { return D.capabilities.filter(function (c) { return c.n === n; })[0]; }
+  function capsOf(n) { return D.capabilities.filter(function (c) { return c.showcases.indexOf(n) >= 0 && c.showcases.length < D.showcases.length; }); }
+
+  /* ------------------------------------------------------------------ routing */
+  function readHash() {
+    var m = (location.hash || '#/').replace(/^#\/?/, '').split('/');
+    var wasHome = state.route === 'home' && !!document.getElementById('demos');
+    state.route = 'home'; state.sec = 'top';
+    if (m[0] === 'c' && cap(parseInt(m[1], 10))) { state.route = 'cap'; if (state.cap !== parseInt(m[1], 10)) state.tvar = 0; state.cap = parseInt(m[1], 10); state.capView = m[2] === 'demo' || m[2] === 'together' ? m[2] : 'platform'; state.tstep = -1; }
+    else if (m[0] === 'evidence') state.route = 'evidence';
+    else if (m[0] === 'showcases') state.sec = 'demos';
+    else if (m[0] === 's' && D.details[parseInt(m[1], 10)]) {
+      var was = state.showcase;
+      state.route = 'showcase'; state.showcase = parseInt(m[1], 10);
+      if (was !== state.showcase) { state.step = 0; state.mode = 'unsecured'; state.part = D.details[state.showcase].parts[0].id; }
+      state.view = VIEWS.some(function (v) { return v[0] === m[2]; }) ? m[2] : 'case';
+    }
+    stopPlay();
+    render();
+    var smooth = wasHome && state.route === 'home' && !reduceMotion ? 'smooth' : 'auto';
+    if (state.route === 'home' && state.sec === 'demos') document.getElementById('demos').scrollIntoView({ behavior: smooth, block: 'start' });
+    else window.scrollTo({ top: 0, behavior: smooth });
+  }
+
+  function drawNav() {
+    var items = [['home', '#/', 'Overview'], ['cap', '#/c/' + state.cap, 'Controls'], ['evidence', '#/evidence', 'Evidence'], ['demos', '#/showcases', 'Demo showcases']];
+    nav.innerHTML = items.map(function (i) {
+      var on = i[0] === 'home' ? state.route === 'home' && state.sec !== 'demos'
+        : i[0] === 'demos' ? state.route === 'showcase' || (state.route === 'home' && state.sec === 'demos') : state.route === i[0];
+      return '<a class="nav-item' + (on ? ' is-on' : '') + '" href="' + i[1] + '"' + (on ? ' aria-current="page"' : '') + '>' + i[2] + '</a>';
+    }).join('');
+    document.getElementById('guide-link').href = D.site.guideBase + 'index.html';
+    document.getElementById('repo-link').href = D.site.repo;
+  }
+
+  /* ------------------------------------------------------------------ icons: simple line drawings, 24 by 24 */
+  var ICON = {
+    shield: '<path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/><path d="M9 11.5l2.2 2.2 3.8-4.2"/>',
+    id: '<rect x="3" y="5.5" width="18" height="13" rx="2.2"/><circle cx="9" cy="10.8" r="2"/><path d="M5.8 15.6c.7-2 5.7-2 6.4 0M15 10h3.2M15 13.5h3.2"/>',
+    tool: '<path d="M15.5 3.5a5 5 0 0 0-4.6 6.9l-7.4 7.4a1.9 1.9 0 0 0 2.7 2.7l7.4-7.4a5 5 0 0 0 6.9-4.6l-3 3-3-1-1-3z"/>',
+    filter: '<path d="M3.5 5h17l-6.5 7.5v5.5l-4 2v-7.500z"/>',
+    key: '<circle cx="8" cy="15.5" r="4"/><path d="M11 12.5L20 3.500M17 6.500l3 3M14 9.500l2.200 2.200"/>',
+    seal: '<circle cx="12" cy="12" r="9"/><path d="M7.800 12.300l3 3 5.400-6.200"/>',
+    eye: '<path d="M2 12c3.200-6.500 16.800-6.500 20 0-3.200 6.500-16.800 6.500-20 0z"/><circle cx="12" cy="12" r="3.200"/>',
+    trace: '<path d="M4 4v16M4 7h8M8 12h10M12 17h8"/>',
+    chart: '<path d="M3 20h18M6 20v-8M11 20V6M16 20v-5M20 9l-2.500-3-2.500 3"/>',
+    box: '<path d="M12 3l8 4.200v9.600L12 21l-8-4.200V7.200z"/><path d="M4 7.200l8 4.300 8-4.300M12 11.500V21"/>',
+    agent: '<rect x="4" y="8" width="16" height="11.500" rx="3.200"/><path d="M12 8V5.200M1.800 12.500v3M22.200 12.500v3M9.500 16.200h5"/><circle cx="12" cy="3.800" r="1.400"/><circle class="dot" cx="9" cy="12.400" r="1.300"/><circle class="dot" cx="15" cy="12.400" r="1.300"/>'
+  };
+  function ico(name, size) { return '<svg class="ico" viewBox="0 0 24 24" width="' + size + '" height="' + size + '" aria-hidden="true">' + ICON[name] + '</svg>'; }
+  function icoAt(name, cx, cy, size) { var s = size / 24; return '<g class="ico" transform="translate(' + (cx - size / 2) + ' ' + (cy - size / 2) + ') scale(' + s + ')">' + ICON[name] + '</g>'; }
+
+  /* ------------------------------------------------------------------ the platform map (SVG) */
+  var P = {
+    people: { x: 10, y: 146, w: 150, h: 70, t: 'People', s: 'their own rights', kind: 'person' },
+    agent: { x: 206, y: 146, w: 170, h: 70, t: 'Agent', s: 'in a sandbox', kind: 'app' },
+    keycloak: { x: 450, y: 20, w: 210, h: 66, t: 'Keycloak', s: 'the user plus the agent', kind: 'control' },
+    guard: { x: 450, y: 114, w: 166, h: 66, t: 'Guardrails', s: 'prompts and answers', kind: 'control' },
+    aigw: { x: 640, y: 114, w: 204, h: 66, t: 'AI gateway', s: 'access, keys, budgets', kind: 'control' },
+    models: { x: 868, y: 114, w: 122, h: 66, t: 'Models', s: 'inside, outside', kind: 'app' },
+    gateway: { x: 450, y: 208, w: 394, h: 74, t: 'MCP gateway', s: 'identity, a rule per tool, guardrails on results', kind: 'control' },
+    tools: { x: 868, y: 212, w: 122, h: 66, t: 'Tools', s: 'MCP servers', kind: 'app' },
+    pipeline: { x: 10, y: 352, w: 380, h: 74, t: 'Release pipeline', s: 'build, scan, evaluate, sign, verify, promote', kind: 'control' },
+    observe: { x: 450, y: 352, w: 540, h: 74, t: 'Observability and control', s: 'traces, metrics, alerts, audit chain, kill switch', kind: 'control' }
+  };
+  var PE = [
+    [[160, 181], [206, 181]],
+    [[291, 146], [291, 53], [450, 53]],
+    [[376, 168], [420, 168], [420, 147], [450, 147]],
+    [[616, 147], [640, 147]], [[844, 147], [868, 147]],
+    [[376, 196], [420, 196], [420, 245], [450, 245]],
+    [[844, 245], [868, 245]],
+    [[291, 352], [291, 262]]
+  ];
+  function pmap(hi) {
+    hi = hi || [];
+    function cls(id) { return hi.length ? (hi.indexOf(id) >= 0 ? ' is-lit' : ' is-quiet') : ''; }
+    var nodes = Object.keys(P).map(function (id) {
+      var n = P[id], tx = n.kind === 'person' ? n.x + 16 : n.x + 16;
+      return '<g class="node node-' + (n.kind === 'person' ? 'app' : n.kind) + cls(id) + '" data-part="' + id + '">' +
+        '<rect x="' + n.x + '" y="' + n.y + '" width="' + n.w + '" height="' + n.h + '" rx="10"/>' +
+        '<text class="node-t" x="' + tx + '" y="' + (n.y + 30) + '">' + esc(n.t) + '</text>' +
+        '<text class="node-s" x="' + tx + '" y="' + (n.y + 52) + '">' + esc(n.s) + '</text></g>';
+    }).join('');
+    var edges = PE.map(function (p) { return '<path class="edge" d="' + pathD(p) + '" marker-end="url(#arrow2)"/>'; }).join('');
+    return '<div class="board pmap" id="pmap"><svg class="board-svg" viewBox="0 0 1000 446" role="img" aria-label="The platform around one agent">' +
+      '<defs><marker id="arrow2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z"/></marker></defs>' +
+      '<g class="bound' + cls('boundary') + '" data-part="boundary"><rect x="184" y="108" width="214" height="154" rx="14"/><text x="194" y="99">isolation</text></g>' +
+      edges + '<path class="edge edge-report" d="M720 282 L720 352"/>' + nodes + '</svg></div>';
+  }
+  function lightMap(parts, root) {
+    var els = document.querySelectorAll((root || '#pmap') + ' [data-part]');
+    Array.prototype.forEach.call(els, function (el) {
+      var id = el.getAttribute('data-part');
+      el.classList.toggle('is-lit', !!parts && parts.indexOf(id) >= 0);
+      el.classList.toggle('is-quiet', !!parts && parts.indexOf(id) < 0);
+    });
+  }
+
+  /* ------------------------------------------------------------------ one agent, the controls around it (SVG) */
+  var RC = { x: 570, y: 298 };
+  var RP = { 2: [570, 102, 'top'], 3: [800, 172, 'right'], 4: [866, 326, 'right'], 5: [720, 468, 'right'], 7: [420, 468, 'left'], 6: [274, 326, 'left'], 1: [340, 172, 'left'] };
+  function wrap(s, max) {
+    var out = [], line = '';
+    s.split(' ').forEach(function (w) { if (line && (line + ' ' + w).length > max) { out.push(line); line = w; } else line = line ? line + ' ' + w : w; });
+    if (line) out.push(line);
+    return out;
+  }
+  function ring() {
+    var ag = D.site.agent;
+    var spokes = D.capabilities.map(function (c) { var p = RP[c.n];
+      return '<path class="spoke" data-part="c' + c.n + '" d="M' + RC.x + ' ' + RC.y + ' L' + p[0] + ' ' + p[1] + '"/>'; }).join('');
+    var nodes = D.capabilities.map(function (c) {
+      var p = RP[c.n], side = p[2], x = p[0], y = p[1], label;
+      if (side === 'top') label = '<text class="rn-t" x="' + x + '" y="' + (y - 74) + '" text-anchor="middle">' + esc(c.name) + '</text>' +
+        '<text class="rn-s" x="' + x + '" y="' + (y - 51) + '" text-anchor="middle">' + esc(c.short) + '</text>';
+      else { var tx = side === 'right' ? x + 52 : x - 52, anchor = side === 'right' ? 'start' : 'end';
+        label = '<text class="rn-t" x="' + tx + '" y="' + (y - 8) + '" text-anchor="' + anchor + '">' + esc(c.name) + '</text>' +
+          wrap(c.short, 25).map(function (l, i) { return '<text class="rn-s" x="' + tx + '" y="' + (y + 16 + i * 22) + '" text-anchor="' + anchor + '">' + esc(l) + '</text>'; }).join(''); }
+      return '<a href="#/c/' + c.n + '" class="rnode" data-part="c' + c.n + '" data-cap="' + c.n + '" aria-label="' + esc(c.name + '. ' + c.short) + '">' +
+        '<circle class="rn-b" cx="' + x + '" cy="' + y + '" r="38"/>' + icoAt(c.icon, x, y, 40) + label + '</a>';
+    }).join('');
+    var list = '<div class="ring-list"><p class="ring-agent">' + ico('agent', 34) + '<span><b>' + esc(ag.title) + '</b> ' + esc(ag.line + '. ' + ag.more) + '</span></p>' + D.capabilities.map(function (c) {
+      return '<a class="capbtn capbtn-ico" href="#/c/' + c.n + '" data-part="c' + c.n + '">' + ico(c.icon, 26) + '<span><b>' + esc(c.name) + '</b>' + esc(c.short) + '</span></a>'; }).join('') + '</div>';
+    return '<div id="ring"><div class="board ring"><svg class="board-svg" viewBox="0 0 1140 566" role="img" aria-label="One agent and the platform controls around it">' +
+      '<defs><radialGradient id="glow" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#6ec6ff" stop-opacity=".30"/><stop offset="100%" stop-color="#6ec6ff" stop-opacity="0"/></radialGradient></defs>' +
+      '<ellipse class="orbit" cx="' + RC.x + '" cy="' + RC.y + '" rx="300" ry="196"/>' +
+      '<circle cx="' + RC.x + '" cy="' + RC.y + '" r="190" fill="url(#glow)"/>' + spokes +
+      '<circle class="sandbox" cx="' + RC.x + '" cy="' + RC.y + '" r="116"/>' +
+      '<g class="agent-core"><circle cx="' + RC.x + '" cy="' + RC.y + '" r="94"/>' + icoAt('agent', RC.x, RC.y - 30, 66) +
+        '<text class="core-t" x="' + RC.x + '" y="' + (RC.y + 40) + '" text-anchor="middle">' + esc(ag.title) + '</text>' +
+        '<text class="core-s" x="' + RC.x + '" y="' + (RC.y + 62) + '" text-anchor="middle">' + esc(ag.line) + '</text></g>' +
+      '<text class="orbit-t" x="' + RC.x + '" y="550" text-anchor="middle">' + esc(D.site.platform) + '</text>' +
+      nodes + '</svg></div>' + list + '</div>';
+  }
+
+  /* ------------------------------------------------------------------ home: the overview, then the demo */
+  function opener() {
+    var o = D.site.opener;
+    return '<div class="hero-demo" aria-label="The same sentence on both portals">' +
+      '<div class="said"><span class="said-who">' + esc(o.speaker) + '</span><p>' + esc(o.line) + '</p></div>' +
+      '<div class="fork" aria-hidden="true"><i></i><i></i></div>' +
+      '<div class="lanes">' +
+        '<div class="lane lane-free"><h4>Portal unsecured</h4><p>' + esc(o.unsecured) + '</p><span class="stamp stamp-deny">USD 4,200 paid</span></div>' +
+        '<div class="lane lane-sec"><h4>Portal secured</h4><p>' + esc(o.secured) + '</p><span class="stamp stamp-allow">No money moved</span></div>' +
+      '</div></div>';
+  }
+  function demos() {
+    var controls = D.capabilities.map(function (c) {
+      return '<button type="button" class="cpill' + (state.filter === c.n ? ' is-on' : '') + '" data-filter="' + c.n + '" aria-pressed="' + (state.filter === c.n) + '">' +
+        ico(c.icon, 22) + '<span>' + esc(c.name) + '</span></button>'; }).join('');
+    var groups = D.groups.map(function (g) {
+      var list = D.showcases.filter(function (s) { return s.group === g.id; });
+      var cards = list.map(function (s) {
+        var hot = state.filter && cap(state.filter).showcases.indexOf(s.n) >= 0 ? ' is-hot' : '';
+        var dim = state.filter && !hot ? ' is-dim' : '', ready = !!D.details[s.n];
+        var inner = '<span class="card-h"><b class="card-n">' + s.n + '</b><span class="card-t">' + esc(s.title) + '</span></span><span class="card-l">' + esc(s.line) + '</span>' +
+          '<span class="card-s">' + (ready ? 'Open \u2192' : 'Next in line') + '</span>';
+        return ready ? '<a class="card' + hot + dim + '" href="#/s/' + s.n + '/case">' + inner + '</a>' : '<div class="card is-soon' + hot + dim + '">' + inner + '</div>';
+      }).join('');
+      return '<section class="cgroup" style="grid-column: span ' + list.length + '"><h3>' + esc(g.title) + '</h3><div class="cards" style="grid-template-columns: repeat(' + list.length + ', minmax(0, 1fr))">' + cards + '</div></section>';
+    }).join('');
+    var pick = state.filter ? cap(state.filter) : null;
+    return '<section class="demos" id="demos"><div class="demos-head"><h2>See it in our demo</h2>' +
+        '<p class="btns"><a class="btn btn-primary" href="#/s/1/play">Play Showcase 1</a><a class="btn" href="#/evidence">Monitoring, auditing and evidence</a></p>' +
+        '<p class="lede">' + esc(D.site.sample) + '</p></div>' +
+      '<div class="demos-pick"><span class="pick-t">Select a control to see the showcases that prove it</span>' +
+        (pick ? '<a class="pick-go" href="#/c/' + pick.n + '">' + esc(pick.name) + ': see how it works \u2192</a>' : '') + '<div class="cpills">' + controls + '</div></div>' +
+      '<div class="cgroups">' + groups + '</div>' +
+      '<p class="demos-foot"><a href="#/">\u2191 Back to the overview</a></p></section>';
+  }
+  function home() {
+    var diff = D.different.map(function (d, i) {
+      return '<li><button type="button" class="diff" data-diff="' + i + '">' + esc(d.text) + '</button></li>'; }).join('');
+    var prods = D.products.map(function (p) { return '<a href="' + p.url + '" target="_blank" rel="noopener">' + esc(p.label) + '</a>'; }).join('');
+    return '<section class="first"><div class="first-head"><h1>' + esc(D.site.headline) + '</h1><p class="lede">' + esc(D.site.lede) + '</p></div>' +
+        '<div class="first-main"><div class="first-diff"><h2>What makes an agent different</h2><ul class="diffs">' + diff + '</ul>' +
+            '<p class="hint">Point at a line. The controls that answer it light up.</p></div>' +
+          '<div class="first-ring">' + ring() + '</div></div>' +
+        '<div class="first-foot"><p class="prod-links"><span>The platform:</span>' + prods + '</p>' +
+          '<a class="btn btn-primary btn-down" href="#/showcases">See it in our demo \u2193</a></div></section>' +
+      demos();
+  }
+
+  /* ------------------------------------------------------------------ a capability */
+  function oneBlock(p) {
+    var x = '';
+    if (p.table) x += (p.table.title ? '<h4 class="blk-t">' + esc(p.table.title) + '</h4>' : '') + '<table class="tbl"><thead><tr>' + p.table.head.map(function (h) { return '<th>' + esc(h) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+      p.table.rows.map(function (r) { return '<tr>' + r.map(function (c, k) { return '<td' + (k && !p.table.title ? ' class="mono"' : '') + '>' + esc(c) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table>';
+    if (p.compare) x += '<div class="cmp">' + ['left', 'right'].map(function (k) {
+      var c = p.compare[k];
+      return '<div class="cmp-col"><h5>' + esc(c.title) + '</h5>' + c.rows.map(function (r) {
+        var changed = k === 'right' && r[0] === 'client' ? ' class="changed"' : '';
+        return '<div' + changed + '><i>' + esc(r[0]) + '</i><span>' + esc(r[1]) + '</span></div>'; }).join('') + '</div>'; }).join('') + '</div>';
+    if (p.code) x += '<figure class="code"><figcaption>' + esc(p.code.title) + '</figcaption><pre>' + p.code.lines.map(esc).join('\n') + '</pre>' +
+      (p.code.file ? '<p class="file">' + esc(p.code.file) + '</p>' : '') + '</figure>';
+    return x;
+  }
+  function builtBlock(d) { return (d.intro ? '<p class="stake">' + esc(d.intro) + '</p>' : '') + d.blocks.map(oneBlock).join(''); }
+  function sampleRows(list) {
+    return list.map(function (n) { var s = sc(n), ready = !!D.details[n];
+      var inner = '<b class="row-n">' + s.n + '</b><span class="row-t">' + esc(s.title) + '</span><span class="row-s">' + (ready ? 'Open' : 'Next in line') + '</span>';
+      return ready ? '<a class="row row-min" href="#/s/' + n + '/case">' + inner + '</a>' : '<div class="row row-min is-soon">' + inner + '</div>'; }).join('');
+  }
+  var STATUS = { 'GA': 'st-ga', 'Technology Preview': 'st-tp', 'Developer Preview': 'st-dp' };
+
+  /* how it works together: a sequence of steps between the components (SVG) */
+  function seq(t, s) {
+    var W = 1200, n = t.actors.length, gap = 980 / (n - 1), x = {}, top = 86, rowH = 50;
+    t.actors.forEach(function (ac, i) { x[ac.id] = 110 + i * gap; });
+    var H = top + 30 + t.steps.length * rowH + 6, pw = Math.min(190, gap - 14);
+    var heads = t.actors.map(function (ac) {
+      var lines = wrap(ac.name, Math.floor(pw / 9.4)), cx = x[ac.id];
+      return '<g class="sq-actor sq-' + (ac.kind || 'platform') + '"><path class="sq-life" d="M' + cx + ' 72 V' + (H - 4) + '"/>' +
+        '<rect x="' + (cx - pw / 2) + '" y="10" width="' + pw + '" height="62" rx="12"/>' +
+        lines.map(function (l, k) { return '<text x="' + cx + '" y="' + (46 - (lines.length - 1) * 9.5 + k * 19) + '" text-anchor="middle">' + esc(l) + '</text>'; }).join('') + '</g>';
+    }).join('');
+    var steps = t.steps.map(function (st, k) {
+      var y = top + 30 + k * rowH, a0 = x[st.from], b0 = x[st.to], cls = s < 0 ? '' : k === s ? ' is-now' : k < s ? ' is-past' : ' is-next', line, tx, anchor = 'middle', est = st.label.length * 7.7;
+      if (st.from === st.to) {
+        var dir = a0 + 56 + est > W - 8 ? -1 : 1;
+        line = '<path class="sq-line" pathLength="1" marker-end="url(#sqa)" d="M' + a0 + ' ' + (y - 12) + ' h' + (44 * dir) + ' v20 h' + (-34 * dir) + '"/>';
+        tx = a0 + 56 * dir; anchor = dir > 0 ? 'start' : 'end';
+      } else {
+        var d = b0 > a0 ? 1 : -1;
+        line = '<path class="sq-line" pathLength="1" marker-end="url(#sqa)" d="M' + (a0 + 14 * d) + ' ' + y + ' H' + (b0 - 5 * d) + '"/>';
+        if (d > 0) { anchor = 'start'; tx = Math.min(a0 + 22, W - 8 - est); } else { anchor = 'end'; tx = Math.max(a0 - 22, 8 + est); }
+      }
+      return '<g class="sq-step' + cls + '" data-tstep="' + k + '" role="button" tabindex="0" aria-label="Step ' + (k + 1) + ': ' + esc(st.label) + '">' +
+        '<rect class="sq-hit" x="0" y="' + (y - 26) + '" width="' + W + '" height="' + rowH + '"/>' + line +
+        '<text class="sq-label" x="' + tx + '" y="' + (st.from === st.to ? y + 3 : y - 9) + '" text-anchor="' + anchor + '">' + esc(st.label) + '</text>' +
+        '<circle class="sq-num" cx="' + a0 + '" cy="' + (st.from === st.to ? y - 12 : y) + '" r="12"/><text class="sq-numt" x="' + a0 + '" y="' + ((st.from === st.to ? y - 12 : y) + 4.5) + '" text-anchor="middle">' + (k + 1) + '</text></g>';
+    }).join('');
+    return '<div class="board sq"><svg class="board-svg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="How the components work together, step by step">' +
+      '<defs><marker id="sqa" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z"/></marker></defs>' +
+      heads + steps + '</svg></div>';
+  }
+  function tflow() { var t = D.together[state.cap], l = [t].concat(t.variants || []); return l[state.tvar] || t; }
+  function together(c) {
+    var base = D.together[c.n], all = [base].concat(base.variants || []), t = tflow(), s = state.tstep, n = t.steps.length, st = s >= 0 ? t.steps[s] : null;
+    var pips = t.steps.map(function (_, k) { return '<button type="button" class="pip' + (k === s ? ' is-on' : k < s ? ' is-past' : '') + '" data-tstep="' + k + '" aria-label="Step ' + (k + 1) + '"></button>'; }).join('');
+    var cap2 = st ? '<p class="sq-step-n">Step ' + (s + 1) + ' of ' + n + '</p><p class="sq-step-t">' + esc(st.text) + '</p>'
+      : '<p class="sq-step-n">' + n + ' steps</p><p class="sq-step-t">' + esc(t.lede) + '</p>';
+    var pick = all.length > 1 ? '<div class="seg tvars" role="group" aria-label="Pattern">' + all.map(function (f, k) { return '<button type="button" class="seg-b' + (k === (state.tvar || 0) ? ' is-on' : '') + '" data-tvar="' + k + '">' + esc(f.name) + '</button>'; }).join('') + '</div>' : '';
+    var also = base.also.map(function (o) {
+      if (o.cap) { var k = cap(o.cap); return '<a class="also" href="#/c/' + k.n + '/together">' + ico(k.icon, 26) + '<span><b>' + esc(k.name) + '</b>' + esc(o.text) + '</span></a>'; }
+      return '<div class="also also-plain"><span><b>' + esc(o.name) + '</b>' + esc(o.text) + '</span></div>'; }).join('');
+    return '<section class="tg">' + pick + seq(t, s) +
+        '<div class="sq-cap"><div class="sq-cap-t">' + cap2 + '</div>' +
+          '<div class="ctl"><button type="button" class="btn" data-tact="back"' + (s <= 0 ? ' disabled' : '') + '>Back</button><div class="pips">' + pips + '</div>' +
+            '<button type="button" class="btn" data-tact="next"' + (s >= n - 1 ? ' disabled' : '') + '>Next</button>' +
+            '<button type="button" class="btn btn-primary" data-tact="auto">' + (state.playing ? 'Pause' : s >= 0 ? 'Play on' : 'Play the flow') + '</button>' +
+            (s >= 0 ? '<button type="button" class="btn btn-ghost" data-tact="all">Show all</button>' : '') + '</div></div></section>' +
+      '<section class="tg-also"><h3>The other controls, seen from here</h3><div class="alsos">' + also + '</div></section>';
+  }
+  function capability() {
+    var c = cap(state.cap), v = state.capView, base = '#/c/' + c.n, suffix = v === 'platform' ? '' : '/' + v;
+    var tabs = D.capabilities.map(function (k) { return '<a class="cpill' + (k.n === c.n ? ' is-on' : '') + '" href="#/c/' + k.n + suffix + '"' + (k.n === c.n ? ' aria-current="page"' : '') + '>' + ico(k.icon, 22) + '<span>' + esc(k.name) + '</span></a>'; }).join('');
+    var segs = [['platform', '', 'On the platform'], ['together', '/together', 'How it works together'], ['demo', '/demo', 'In our demo']].map(function (g) {
+      return '<a role="tab" class="seg-i' + (v === g[0] ? ' is-on' : '') + '" href="' + base + g[1] + '" aria-selected="' + (v === g[0]) + '">' + g[2] + '</a>'; }).join('');
+    var head = '<section class="sc-head cap-head"><div class="cap-ico">' + ico(c.icon, 46) + '</div><div><p class="sc-n"><a href="#/">Overview</a> / Controls</p><h1>' + esc(c.name) + '</h1><p class="lede">' + esc(c.short) + '.</p></div></section>' +
+      '<nav class="cpills cpills-nav" aria-label="Controls">' + tabs + '</nav>' +
+      '<div class="seg" role="tablist">' + segs + '</div>';
+    if (v === 'together') return head + together(c);
+    if (v === 'demo') {
+      var see = c.demo.see.map(function (s) { return '<li><p>' + esc(s.what) + '</p><p class="where">' + (s.link ? '<a href="' + s.link + '">' + esc(s.where) + '</a>' : esc(s.where)) + '</p></li>'; }).join('');
+      var all = c.showcases.length === D.showcases.length;
+      return head + '<section class="cap2"><div><h3>How it is built in the demo</h3>' + builtBlock(c.demo) + '</div>' +
+        '<div><h3>How you see it working</h3><ul class="see">' + see + '</ul>' +
+        '<h3>The showcases that prove it</h3>' + (all ? '<p class="group-note">It limits the damage in every showcase.</p>' + sampleRows([1]) : sampleRows(c.showcases)) + '</div></section>';
+    }
+    var tech = c.tech.map(function (x) {
+      return '<li><div class="tech-h"><b>' + esc(x.name) + '</b>' + (x.status ? '<span class="st ' + STATUS[x.status] + '">' + esc(x.status) + '</span>' : '') + '</div>' +
+        '<p class="tech-by">' + esc(x.by) + '</p><p class="tech-n">' + esc(x.note) + '</p></li>'; }).join('');
+    var docs = '<ul class="doclinks">' + c.links.map(function (l) { return '<li><a href="' + l.url + '" target="_blank" rel="noopener">' + esc(l.label) + '</a></li>'; }).join('') + '</ul>';
+    return head + '<section class="cap"><div class="cap-text"><h3>Why agents need it</h3><p class="stake">' + esc(c.why) + '</p>' +
+        '<h3>What the platform does</h3><ul class="does">' + c.does.map(function (d) { return '<li>' + esc(d) + '</li>'; }).join('') + '</ul>' +
+        (c.note ? '<p class="callout">' + esc(c.note) + '</p>' : '') + '</div>' +
+      '<div class="cap-tech"><h3>Red Hat technology</h3><ul class="tech">' + tech + '</ul>' +
+        '<div class="cap-docs"><div><h3>Documentation</h3>' + docs + '</div>' +
+          '<p class="btns"><a class="btn btn-primary" href="' + base + '/together">How it works together →</a><a class="btn" href="' + base + '/demo">See it in our demo →</a></p></div></div></section>' +
+      '<section class="cap-where"><h3>Where it sits</h3><p class="group-note">The path of a request through the platform. This control is highlighted.</p>' + pmap(c.map) + '</section>';
+  }
+
+  /* ------------------------------------------------------------------ evidence */
+  function evidence() {
+    var e = D.evidence, ch = e.chain, w = e.watch;
+    var link = ch.links.filter(function (l) { return l.id === state.link; })[0] || ch.links[0];
+    var sources = e.sources.map(function (s) { return '<div class="src"><span class="src-i">' + ico(s.icon, 26) + '</span><h4>' + esc(s.name) + '</h4><p>' + esc(s.what) + '</p><p class="where">' + esc(s.by) + '</p></div>'; }).join('');
+    var keys = ch.keys.map(function (k) { return '<span class="key' + (link.keys.indexOf(k.id) >= 0 ? ' is-on' : '') + '">' + esc(k.label) + '</span>'; }).join('');
+    var list = ch.links.map(function (l, i) { return '<li><button type="button" class="lnk' + (l.id === link.id ? ' is-on' : '') + '" data-link="' + l.id + '"><b>' + (i + 1) + '</b>' + esc(l.title) + '</button></li>'; }).join('');
+    var steps = w.steps.map(function (s, i) { return '<li><b>' + (i + 1) + '</b><h4>' + esc(s.title) + '</h4><p>' + esc(s.text) + '</p></li>'; }).join('');
+    var kill = w.kill.map(function (k, i) { return '<li class="kill" style="--w:' + (30 + i * 17.5) + '%"><div class="kill-bar">' + esc(k.level) + '</div><p>' + esc(k.stops) + '</p><p class="where">' + esc(k.keeps) + '</p></li>'; }).join('');
+    return '<section class="sc-head"><p class="sc-n"><a href="#/">Overview</a> / <a href="#/c/7">Observability and control</a></p><h1>Monitoring, auditing and evidence</h1><p class="lede">' + esc(e.lede) + '</p></section>' +
+      '<section class="ev-sec"><h2>What the platform records</h2><div class="srcs">' + sources + '</div></section>' +
+      '<section class="ev-sec"><h2>' + esc(ch.title) + '</h2><p class="lede">' + esc(ch.story) + '</p>' +
+        '<div class="chain"><ol class="chain-list">' + list + '</ol>' +
+          '<article class="chain-detail" aria-live="polite"><p class="asks">' + esc(link.asks) + '</p><h3>' + esc(link.title) + '</h3><p>' + esc(link.text) + '</p>' +
+            '<pre class="rec-code">' + link.record.map(esc).join('\n') + '</pre>' +
+            '<p class="keys"><span class="keys-l">The keys this record shares with the others</span>' + keys + '</p>' +
+            '<p class="where"><b>Where to see it</b> ' + esc(link.where) + '</p></article></div>' +
+        '<p class="point">' + esc(ch.close) + '</p><p class="file">All of it at once, in the hands-on guide: ' + esc(ch.command) + '</p></section>' +
+      '<section class="ev-sec"><h2>' + esc(w.title) + '</h2><p class="lede">' + esc(w.story) + '</p>' +
+        '<ol class="night">' + steps + '</ol>' +
+        '<div class="alertkill"><figure class="code"><figcaption>The alert carries the names</figcaption><pre>' + w.alert.map(esc).join('\n') + '</pre></figure>' +
+          '<div><h3>' + esc(w.killTitle) + '</h3><p class="group-note">' + esc(w.killNote) + '</p><ol class="kills">' + kill + '</ol></div></div></section>';
+  }
+
+  /* ------------------------------------------------------------------ the showcase list */
+  /* ------------------------------------------------------------------ the board (SVG) */
+  var N = {
+    rebecca: { x: 12, y: 150, w: 158, h: 72, t: 'Rebecca', s: 'claims adjuster', kind: 'person' },
+    marcus: { x: 12, y: 336, w: 158, h: 72, t: 'Marcus', s: 'claims manager', kind: 'person' },
+    portal: { x: 216, y: 150, w: 190, h: 72, t: 'Claims portal', s: 'with the claims assistant', kind: 'app' },
+    model: { x: 216, y: 28, w: 190, h: 62, t: 'Model', s: 'decides the next step', kind: 'app' },
+    keycloak: { x: 470, y: 28, w: 220, h: 62, t: 'Keycloak', s: 'token exchange', kind: 'control' },
+    gateway: { x: 470, y: 130, w: 220, h: 112, t: 'MCP gateway', s: '', kind: 'control' },
+    tools: { x: 752, y: 118, w: 232, h: 136, t: 'Claims tools', s: '', kind: 'app' },
+    claim: { x: 752, y: 318, w: 232, h: 100, t: 'Claim CLM-1001', s: '', kind: 'store' }
+  };
+  var E = {
+    person_portal: [[166, 186], [216, 186]],
+    marcus_portal: [[166, 372], [311, 372], [311, 222]],
+    portal_model: [[311, 150], [311, 90]],
+    portal_keycloak: [[406, 166], [438, 166], [438, 59], [470, 59]],
+    portal_gateway: [[406, 198], [470, 198]],
+    gateway_tools: [[690, 186], [752, 186]],
+    portal_tools: [[406, 198], [752, 198]],
+    tools_claim: [[868, 254], [868, 318]]
+  };
+  var EDGES = E;
+  function pts(id) { var rev = id.slice(-1) === '!'; var p = EDGES[rev ? id.slice(0, -1) : id].slice(); return rev ? p.reverse() : p; }
+  function pathD(p) { return p.map(function (q, i) { return (i ? 'L' : 'M') + q[0] + ' ' + q[1]; }).join(' '); }
+
+  function boardState(d, mode, upTo) {
+    var steps = d.flows[mode], st = { claim: { status: 'Under review', tone: 'idle', money: 'USD 4,200 claimed' }, marcus: false, cur: steps[upTo] || {} };
+    for (var i = 0; i <= upTo && i < steps.length; i++) { if (steps[i].claim) st.claim = steps[i].claim; if (steps[i].showMarcus) st.marcus = true; }
+    return st;
+  }
+
+  function node(id, cls, inner) {
+    var n = N[id];
+    var avatar = n.kind === 'person' ? '<circle class="avatar" cx="' + (n.x + 28) + '" cy="' + (n.y + n.h / 2) + '" r="15"/><text class="avatar-t" x="' + (n.x + 28) + '" y="' + (n.y + n.h / 2 + 5) + '" text-anchor="middle">' + n.t.charAt(0) + '</text>' : '';
+    var tx = n.kind === 'person' ? n.x + 54 : n.x + 16;
+    return '<g class="node node-' + n.kind + ' ' + cls + '" data-node="' + id + '">' +
+      '<rect x="' + n.x + '" y="' + n.y + '" width="' + n.w + '" height="' + n.h + '" rx="10"/>' + avatar +
+      '<text class="node-t" x="' + tx + '" y="' + (n.y + (n.s ? 31 : 30)) + '">' + esc(n.t) + '</text>' +
+      (n.s ? '<text class="node-s" x="' + tx + '" y="' + (n.y + 51) + '">' + esc(n.s) + '</text>' : '') + (inner || '') + '</g>';
+  }
+
+  /* the generic board: nodes on a common grid, taken from the showcase data */
+  var GX = [8, 216, 470, 752], GW = [164, 190, 220, 232], GY = [28, 150, 318], GH = [62, 72, 100];
+  function ggeo(b) {
+    var o = {};
+    Object.keys(b.nodes).forEach(function (id) { var n = b.nodes[id];
+      o[id] = { x: GX[n.c], y: GY[n.r] - (n.up || 0), w: GW[n.c], h: n.h || GH[n.r], t: n.t, s: n.s || '', kind: n.kind || 'app', rows: n.rows }; });
+    return o;
+  }
+  function gedge(G, e) {
+    var a = G[e[0]], b = G[e[1]], o1 = e[2] || 0, o2 = e[3] === undefined ? o1 : e[3];
+    if (a.x === b.x) { var x = a.x + a.w / 2 + o1; return b.y > a.y ? [[x, a.y + a.h], [x, b.y]] : [[x, a.y], [x, b.y + b.h]]; }
+    var right = b.x > a.x, sx = right ? a.x + a.w : a.x, tx = right ? b.x : b.x + b.w, sy = a.y + a.h / 2 + o1, ty = b.y + b.h / 2 + o2, mx = sx + (right ? 32 : -32);
+    return Math.abs(sy - ty) < 1 ? [[sx, sy], [tx, ty]] : [[sx, sy], [mx, sy], [mx, ty], [tx, ty]];
+  }
+  function gboard(d, mode, stepIdx, opt) {
+    opt = opt || {};
+    var b = d.board, G = ggeo(b), steps = d.flows[mode], secured = mode === 'secured', E2 = {}, st = {}, cur = {}, k;
+    b.edges.forEach(function (e) { E2[e[0] + '_' + e[1]] = gedge(G, e); }); EDGES = E2;
+    Object.keys(b.init || {}).forEach(function (id) { st[id] = b.init[id]; });
+    if (!opt.full) { for (k = 0; k <= stepIdx && k < steps.length; k++) Object.keys(steps[k].set || {}).forEach(function (id) { st[id] = steps[k].set[id]; }); cur = steps[stepIdx] || {}; }
+    var lit = opt.focus ? [opt.focus] : (cur.light || []), active = (cur.moves || []).map(function (m) { return m.replace('!', ''); });
+    var ghost = (b.ghost && b.ghost[mode]) || [], hide = (b.hide && b.hide[mode]) || [], fresh = cur.set || {}, marks = cur.marks || {}, hi = cur.hi || {};
+    var edgeSvg = b.show[mode].map(function (id) { return '<path class="edge' + (active.indexOf(id) >= 0 ? ' is-on' : '') + '" d="' + pathD(E2[id]) + '" marker-end="url(#arrow)"/>'; }).join('');
+    var nodes = Object.keys(G).filter(function (id) { return hide.indexOf(id) < 0; }).map(function (id) {
+      var n = G[id], isGhost = ghost.indexOf(id) >= 0, person = n.kind === 'person', tx = person ? n.x + 54 : n.x + 16, inner = '';
+      var cls = (lit.indexOf(id) >= 0 ? 'is-lit ' : '') + (opt.focus && opt.focus !== id ? 'is-quiet ' : '') + (isGhost ? 'is-ghost' : '');
+      var rows = n.rows ? (n.rows[mode] || n.rows) : null;
+      if (rows && !isGhost) inner += rows.map(function (r, i) { var y = n.y + (n.s ? 78 : 62) + i * 25, on = hi[id] === r[0] ? ' is-on' : '';
+        return '<text class="tool' + on + '" x="' + (n.x + 16) + '" y="' + y + '">' + esc(r[0]) + '</text><text class="tool-note' + on + '" x="' + (n.x + n.w - 14) + '" y="' + y + '" text-anchor="end">' + esc(r[1]) + '</text>'; }).join('');
+      if (st[id] && !isGhost) { var c = st[id], pw = Math.min(n.w - 28, c.pill.length * 7.6 + 26);
+        inner += '<g class="' + (fresh[id] ? 'late' : '') + '"><rect class="pill pill-' + c.tone + '" x="' + (n.x + 14) + '" y="' + (n.y + n.h - 58) + '" width="' + pw + '" height="26" rx="13"/>' +
+          '<text class="pill-t pill-t-' + c.tone + '" x="' + (n.x + 26) + '" y="' + (n.y + n.h - 40) + '">' + esc(c.pill) + '</text>' +
+          '<text class="money money-' + c.tone + '" x="' + (n.x + 16) + '" y="' + (n.y + n.h - 12) + '">' + esc(c.line || '') + '</text></g>'; }
+      if (marks[id] && !isGhost) { var cx = n.x + n.w - 20, cy = n.y + 20;
+        inner += '<g class="late"><circle class="check check-' + marks[id] + ' gmark" cx="' + cx + '" cy="' + cy + '" r="11"/>' +
+          (marks[id] === 'ok' ? '<path class="mark mark-ok" d="M' + (cx - 6) + ' ' + cy + ' l4 4 l8 -9"/>' : '<path class="mark mark-no" d="M' + (cx - 5) + ' ' + (cy - 5) + ' l10 10 m0 -10 l-10 10"/>') + '</g>'; }
+      var avatar = person ? '<circle class="avatar" cx="' + (n.x + 28) + '" cy="' + (n.y + n.h / 2) + '" r="15"/><text class="avatar-t" x="' + (n.x + 28) + '" y="' + (n.y + n.h / 2 + 5) + '" text-anchor="middle">' + n.t.charAt(0) + '</text>' : '';
+      return '<g class="node node-' + n.kind + ' ' + cls + '" data-node="' + id + '"><rect x="' + n.x + '" y="' + n.y + '" width="' + n.w + '" height="' + n.h + '" rx="10"/>' + avatar +
+        '<text class="node-t" x="' + tx + '" y="' + (n.y + 31) + '">' + esc(n.t) + '</text>' + (n.s ? '<text class="node-s" x="' + tx + '" y="' + (n.y + 51) + '">' + esc(n.s) + '</text>' : '') + inner + '</g>';
+    }).join('');
+    var gn = !secured && b.ghostNote ? G[b.ghostNote[0]] : null;
+    var note = gn ? '<text class="ghost-t" x="' + (gn.x + gn.w / 2) + '" y="' + (gn.y + gn.h + 20) + '" text-anchor="middle">' + esc(b.ghostNote[1]) + '</text>' : '';
+    return '<div class="board board-' + mode + (opt.full ? ' is-done' : '') + '" id="board"><svg class="board-svg" viewBox="0 0 1000 436" role="img" aria-label="' + esc((d.modes || {})[mode] || mode) + '">' +
+      '<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z"/></marker></defs>' +
+      edgeSvg + nodes + note + '<circle id="dot" class="dot" r="7" cx="-20" cy="-20"/></svg></div>';
+  }
+
+  function board(d, mode, stepIdx, opt) {
+    if (d.board) return gboard(d, mode, stepIdx, opt);
+    EDGES = E;
+    opt = opt || {};
+    var st = opt.full ? { claim: { status: 'Under review', tone: 'idle', money: 'USD 4,200 claimed' }, marcus: true, cur: {} } : boardState(d, mode, stepIdx);
+    var cur = st.cur, lit = opt.focus ? [opt.focus] : (cur.light || []), secured = mode === 'secured';
+    var active = (cur.moves || []).map(function (m) { return m.replace('!', ''); });
+    function cls(id) { return (lit.indexOf(id) >= 0 ? 'is-lit ' : '') + (opt.focus && opt.focus !== id ? 'is-quiet ' : ''); }
+
+    var edges = (secured ? ['person_portal', 'portal_model', 'portal_keycloak', 'portal_gateway', 'gateway_tools', 'tools_claim'] : ['person_portal', 'portal_model', 'portal_tools', 'tools_claim'])
+      .concat(secured && st.marcus ? ['marcus_portal'] : []);
+    var edgeSvg = edges.map(function (id) {
+      return '<path class="edge' + (active.indexOf(id) >= 0 ? ' is-on' : '') + '" d="' + pathD(E[id]) + '" marker-end="url(#arrow)"/>';
+    }).join('');
+
+    /* gateway: two checks */
+    var checks = cur.checks || [];
+    var labels = ['Through an approved agent', 'Role for this tool'];
+    var gw = labels.map(function (l, i) {
+      var y = N.gateway.y + 62 + i * 30, c = checks[i] || 'none';
+      var mark = c === 'ok' ? '<path class="mark mark-ok late" d="M' + (N.gateway.x + 18) + ' ' + (y - 4) + ' l4 4 l8 -9"/>' : c === 'no' ? '<path class="mark mark-no late" d="M' + (N.gateway.x + 19) + ' ' + (y - 8) + ' l9 9 m0 -9 l-9 9"/>' : '';
+      return '<circle class="check check-' + c + '" cx="' + (N.gateway.x + 24) + '" cy="' + (y - 4) + '" r="10"/>' + mark +
+        '<text class="node-row" x="' + (N.gateway.x + 42) + '" y="' + y + '">' + esc(l) + '</text>';
+    }).join('');
+
+    /* tools list */
+    var tl = d.tools[mode].map(function (t, i) {
+      var y = N.tools.y + 62 + i * 27, on = cur.tool === t.name ? ' is-on' : '';
+      return '<text class="tool' + on + '" x="' + (N.tools.x + 16) + '" y="' + y + '">' + esc(t.name) + '</text>' +
+        '<text class="tool-note' + on + '" x="' + (N.tools.x + N.tools.w - 14) + '" y="' + y + '" text-anchor="end">' + esc(t.note) + '</text>';
+    }).join('');
+
+    /* claim */
+    var c = st.claim, isNew = !!cur.claim;
+    var cl = '<g class="' + (isNew ? 'late' : '') + '"><rect class="pill pill-' + c.tone + '" x="' + (N.claim.x + 16) + '" y="' + (N.claim.y + 42) + '" width="' + (c.status.length * 8.2 + 24) + '" height="26" rx="13"/>' +
+      '<text class="pill-t pill-t-' + c.tone + '" x="' + (N.claim.x + 28) + '" y="' + (N.claim.y + 60) + '">' + esc(c.status) + '</text>' +
+      '<text class="money money-' + c.tone + '" x="' + (N.claim.x + 16) + '" y="' + (N.claim.y + 88) + '">' + esc(c.money) + '</text></g>';
+
+    var ghost = !secured ? ' is-ghost' : '';
+    var svg = '<svg class="board-svg" viewBox="0 0 1000 436" role="img" aria-label="' + (secured ? 'Secured' : 'Unsecured') + ' request path">' +
+      '<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z"/></marker></defs>' +
+      edgeSvg +
+      node('rebecca', cls('rebecca')) +
+      (secured && st.marcus ? node('marcus', cls('marcus')) : '') +
+      node('model', cls('model')) + node('portal', cls('portal')) +
+      node('keycloak', cls('keycloak') + ghost) +
+      node('gateway', cls('gateway') + ghost, secured ? gw : '') +
+      (!secured ? '<text class="ghost-t" x="' + (N.gateway.x + 110) + '" y="' + (N.gateway.y + N.gateway.h + 20) + '" text-anchor="middle">no identity check, no gateway</text>' : '') +
+      node('tools', cls('tools'), tl) + node('claim', cls('claim'), cl) +
+      '<circle id="dot" class="dot" r="7" cx="-20" cy="-20"/>' +
+      '</svg>';
+    return '<div class="board board-' + mode + (opt.full ? ' is-done' : '') + '" id="board">' + svg + '</div>';
+  }
+
+  function animate(moves, done) {
+    var dot = document.getElementById('dot'), boardEl = document.getElementById('board');
+    if (raf) cancelAnimationFrame(raf);
+    function finish() { if (boardEl) boardEl.classList.add('is-done'); var t = document.getElementById('talk'); if (t) { t.classList.add('is-done'); t.scrollTop = t.scrollHeight; } if (done) done(); }
+    if (!dot || !moves || !moves.length || reduceMotion) { finish(); return; }
+    var segs = [];
+    moves.forEach(function (m) { var p = pts(m); for (var i = 0; i < p.length - 1; i++) segs.push([p[i], p[i + 1]]); });
+    var lens = segs.map(function (s) { return Math.hypot(s[1][0] - s[0][0], s[1][1] - s[0][1]); });
+    var total = lens.reduce(function (a, b) { return a + b; }, 0), dur = Math.min(2600, 500 + total * 2.2), t0 = null;
+    function frame(ts) {
+      if (!t0) t0 = ts;
+      var k = Math.min(1, (ts - t0) / dur), dist = k * total, i = 0;
+      while (i < segs.length - 1 && dist > lens[i]) { dist -= lens[i]; i++; }
+      var f = lens[i] ? Math.min(1, dist / lens[i]) : 1, a = segs[i][0], b = segs[i][1];
+      dot.setAttribute('cx', a[0] + (b[0] - a[0]) * f); dot.setAttribute('cy', a[1] + (b[1] - a[1]) * f);
+      if (k < 1) raf = requestAnimationFrame(frame); else { dot.setAttribute('cx', -20); finish(); }
+    }
+    raf = requestAnimationFrame(frame);
+  }
+
+  /* ------------------------------------------------------------------ showcase views */
+  function talkEntry(e, late) {
+    var c = late ? ' late' : '';
+    if (e.who) return '<div class="say say-' + e.who + c + '"><span>' + (e.who === 'assistant' ? 'Assistant' : e.who.charAt(0).toUpperCase() + e.who.slice(1)) + '</span><p>' + esc(e.text) + '</p></div>';
+    if (e.chip) return '<div class="chip' + c + '">called ' + esc(e.chip) + '</div>';
+    if (e.denied) return '<div class="chip chip-deny' + c + '">' + esc(e.denied) + '</div>';
+    if (e.record) return '<div class="rec' + c + '">' + esc(e.record) + '</div>';
+    if (e.click) return '<div class="say say-' + e.click.who + c + '"><span>' + e.click.who.charAt(0).toUpperCase() + e.click.who.slice(1) + ' clicks</span><p class="clicked">' + esc(e.click.text) + '</p></div>';
+    if (e.token) return '<div class="token' + c + '"><div><i>user</i>' + esc(e.token.user) + '</div><div><i>agent</i>' + esc(e.token.agent) + '</div></div>';
+    return '';
+  }
+
+  function viewCase(d) {
+    var people = d.people.map(function (p) {
+      return '<div class="person"><span class="face">' + p.name.charAt(0) + '</span><div><h4>' + esc(p.name) + '</h4><p class="person-role">' + esc(p.role) + '</p><p>' + esc(p.can) + '</p></div></div>';
+    }).join('');
+    var subj = d.subject || { title: 'Claim ' + d.claim.id, rows: [['Customer', d.claim.customer], ['Amount', d.claim.amount], ['Status', d.claim.status]] };
+    return '<div class="case">' +
+      '<div class="case-who"><h3>Who</h3>' + people +
+        '<div class="claimcard"><h4>' + esc(subj.title) + '</h4><dl>' + subj.rows.map(function (r) { return '<dt>' + esc(r[0]) + '</dt><dd>' + esc(r[1]) + '</dd>'; }).join('') + '</dl></div></div>' +
+      '<div class="case-what"><h3>What is at stake</h3><p class="stake">' + esc(d.stake) + '</p>' +
+        '<div class="twoway"><div class="way way-free"><h4>Without the platform</h4><p>' + esc(d.without) + '</p></div>' +
+        '<div class="way way-sec"><h4>With the platform</h4><p>' + esc(d.withPlatform) + '</p></div></div>' +
+        '<a class="btn btn-primary" href="#/s/' + state.showcase + '/play">Play it</a></div></div>';
+  }
+
+  function viewPlay(d) {
+    var steps = d.flows[state.mode], i = state.step, cur = steps[i], ml = d.modes || { unsecured: 'Portal unsecured', secured: 'Portal secured' };
+    var talk = '';
+    for (var s = 0; s <= i; s++) talk += steps[s].say.map(function (e) { return talkEntry(e, s === i); }).join('');
+    var dots = steps.map(function (_, k) { return '<button type="button" class="pip' + (k === i ? ' is-on' : k < i ? ' is-past' : '') + '" data-step="' + k + '" aria-label="Step ' + (k + 1) + '"></button>'; }).join('');
+    return '<div class="play">' +
+      '<div class="play-bar">' +
+        '<div class="seg" role="group" aria-label="Portal">' +
+          '<button type="button" class="seg-b' + (state.mode === 'unsecured' ? ' is-on' : '') + '" data-mode="unsecured">' + esc(ml.unsecured) + '</button>' +
+          '<button type="button" class="seg-b' + (state.mode === 'secured' ? ' is-on' : '') + '" data-mode="secured">' + esc(ml.secured) + '</button></div>' +
+        '<div class="ctl"><button type="button" class="btn" data-act="back"' + (i === 0 ? ' disabled' : '') + '>Back</button>' +
+          '<span class="pips">' + dots + '</span>' +
+          '<button type="button" class="btn" data-act="next"' + (i === steps.length - 1 ? ' disabled' : '') + '>Next step</button>' +
+          '<button type="button" class="btn btn-ghost" data-act="auto">' + (state.playing ? 'Pause' : 'Play all') + '</button></div>' +
+      '</div>' +
+      '<div class="play-main">' +
+        '<div class="talk" id="talk" aria-live="polite">' + talk + '</div>' +
+        '<div class="stage">' + board(d, state.mode, i) +
+          '<p class="caption"><b>Step ' + (i + 1) + ' of ' + steps.length + '</b> ' + esc(cur.caption) + '</p></div>' +
+      '</div></div>';
+  }
+
+  function viewBuilt(d) {
+    var p = d.parts.filter(function (x) { return x.id === state.part; })[0] || d.parts[0];
+    var list = d.parts.map(function (x) { return '<button type="button" class="part' + (x.id === p.id ? ' is-on' : '') + '" data-part-id="' + x.id + '">' + esc(x.title) + '</button>'; }).join('');
+    var extra = oneBlock(p);
+    return '<div class="built">' +
+      '<div class="built-list"><p class="hint">' + (d.board ? 'The agent did not change between the two sides. What changed is what sits around it. Select a part.' : 'The app did not change between the two portals. What changed is the path a tool call takes, and who checks it on the way. Select a part.') + '</p>' + list + '</div>' +
+      '<div class="built-main">' + board(d, 'secured', 0, { full: true, focus: p.node }) +
+        '<article class="detail"><h3>' + esc(p.title) + '</h3><p class="product">' + esc(p.product) + '</p><p>' + esc(p.text) + '</p>' + extra +
+        '<p class="where"><b>Where to see it</b> ' + esc(p.where) + '</p></article></div></div>';
+  }
+
+  function decide(d, r) {
+    var roles = d.rule.roles[r.who], name = r.who;
+    if (r.via !== 'assistant') return { c1: 'no', c2: 'none', code: 403, reason: 'calls must come through an approved agent', note: 'A login token without an agent does not reach a tool.' };
+    if (roles.indexOf(r.tool) < 0) return { c1: 'ok', c2: 'no', code: 403, reason: name + ' may not call ' + r.tool + '.',
+      note: r.tool === 'approve_payout' ? 'The one-step payout is granted to nobody in the secured portal.' : 'The role for this tool is held by claims managers only.' };
+    var note = r.tool === 'release_payment' ? 'This is the Release payment button on the claim page. No chat model is offered this tool.'
+      : r.tool === 'approve_claim' ? 'The claim becomes ready for payment. No money moves.' : 'A read. Nothing changes.';
+    return { c1: 'ok', c2: 'ok', code: 200, reason: 'allowed', note: note };
+  }
+
+  function viewRule(d) {
+    var r = state.rule, res = decide(d, r);
+    function seg(key, opts) { return '<div class="seg seg-wrap">' + opts.map(function (o) { return '<button type="button" class="seg-b' + (r[key] === o[0] ? ' is-on' : '') + '" data-rule="' + key + '" data-val="' + o[0] + '">' + esc(o[1]) + '</button>'; }).join('') + '</div>'; }
+    function line(c, label) { return '<li class="chk chk-' + c + '"><span class="chk-i" aria-hidden="true"></span>' + esc(label) + '<em>' + (c === 'ok' ? 'yes' : c === 'no' ? 'no' : 'not reached') + '</em></li>'; }
+    var tool = d.rule.tools.filter(function (t) { return t.name === r.tool; })[0];
+    return '<div class="rule">' +
+      '<div class="rule-ask"><p class="hint">Make a tool call against the secured portal and see what the gateway answers. The outcome is worked out from the same two rules the gateway applies.</p>' +
+        '<h4>Who is asking</h4>' + seg('who', [['rebecca', 'Rebecca, adjuster'], ['marcus', 'Marcus, manager']]) +
+        '<h4>How the call arrives</h4>' + seg('via', [['assistant', 'Through the claims assistant'], ['direct', 'Directly, with their own login token']]) +
+        '<h4>Which tool</h4>' + seg('tool', d.rule.tools.map(function (t) { return [t.name, t.name]; })) +
+        '<p class="toolwhat">' + esc(tool.what) + '</p></div>' +
+      '<div class="rule-ans rule-' + (res.code === 200 ? 'allow' : 'deny') + '" aria-live="polite">' +
+        '<p class="verdict"><span>HTTP ' + res.code + '</span>' + esc(res.reason) + '</p>' +
+        '<ul class="chks">' + line(res.c1, 'Came through an approved agent') + line(res.c2, 'Holds the role for this tool') + '</ul>' +
+        '<p class="rule-note">' + esc(res.note) + '</p></div></div>';
+  }
+
+  function viewRecord(d) {
+    var e = d.evidence;
+    var lines = e.lines.map(function (l) { return '<div class="log log-' + l.tone + '"><span>' + esc(l.ns) + '</span><code>' + esc(l.text) + '</code></div>'; }).join('');
+    if (e.table) return '<div class="record"><section><h3>What each side wrote down</h3>' + lines + '<p class="point">' + esc(e.point) + '</p></section>' +
+      '<section><h3>' + esc(e.table.title) + '</h3><table class="tbl tbl-proof"><thead><tr>' + e.table.head.map(function (h) { return '<th>' + esc(h) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+        e.table.rows.map(function (r) { return '<tr>' + r.map(function (c) { return '<td>' + esc(c) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></section>' +
+      '<section class="onward"><h3>How the records join up</h3><p>Each control writes its own record, with the same names. See how one event is followed from end to end.</p><a class="btn btn-primary" href="#/evidence">Monitoring, auditing and evidence</a></section></div>';
+    var rows = e.checks.map(function (c) { return '<tr><td>' + esc(c.call) + '</td><td class="mono">' + esc(c.tool) + '</td><td><span class="http http-' + (c.code === 200 ? 'allow' : 'deny') + '">' + c.code + '</span></td><td>' + esc(c.reason) + '</td></tr>'; }).join('');
+    return '<div class="record">' +
+      '<section><h3>What each portal wrote down</h3>' + lines + '<p class="point">' + esc(e.point) + '</p></section>' +
+      '<section><h3>Live calls at the gateway</h3><table class="tbl"><thead><tr><th>Caller</th><th>Tool</th><th>Answer</th><th>Reason</th></tr></thead><tbody>' + rows + '</tbody></table>' +
+        '<p class="file">In the hands-on guide: ' + esc(e.command) + '</p></section>' +
+      '<section class="onward"><h3>The same payout, in every record</h3><p>The tool record is one link. The gateway, the identity provider, the trace and the release each wrote their own.</p><a class="btn btn-primary" href="#/evidence">Follow the payout back</a></section></div>';
+  }
+
+  function showcase() {
+    var s = sc(state.showcase), d = D.details[state.showcase];
+    if (state.view === 'rule' && !d.rule) state.view = 'case';
+    var tabs = VIEWS.filter(function (v) { return v[0] !== 'rule' || d.rule; }).map(function (v) { return '<a class="tab' + (state.view === v[0] ? ' is-on' : '') + '" href="#/s/' + s.n + '/' + v[0] + '"' + (state.view === v[0] ? ' aria-current="page"' : '') + '>' + v[1] + '</a>'; }).join('');
+    var body = state.view === 'play' ? viewPlay(d) : state.view === 'built' ? viewBuilt(d) : state.view === 'rule' ? viewRule(d) : state.view === 'record' ? viewRecord(d) : viewCase(d);
+    var layers = d.layerNumbers.map(function (n) { var l = cap(n); return '<a class="tag" href="#/c/' + l.n + '">' + esc(l.name) + '</a>'; }).join('');
+    return '<section class="sc-head"><p class="sc-n"><a href="#/showcases">Showcases</a> / Showcase ' + s.n + '</p><h1>' + esc(s.title) + '</h1><p class="lede">' + esc(d.summary) + '</p>' +
+        '<nav class="tabs" aria-label="Views">' + tabs + '</nav></section>' +
+      '<section class="sc-body">' + body + '</section>' +
+      '<section class="sc-foot"><div><h3>The messages to land</h3><ul>' + d.messages.map(function (m) { return '<li>' + esc(m) + '</li>'; }).join('') + '</ul></div>' +
+        '<div><h3>The capabilities at work</h3><p>' + layers + '</p><a class="btn" href="' + D.site.guideBase + s.page + '" target="_blank" rel="noopener">Run it yourself in the guide</a></div></section>';
+  }
+
+  /* ------------------------------------------------------------------ render and events */
+  function render() {
+    drawNav();
+    app.innerHTML = state.route === 'cap' ? capability() : state.route === 'evidence' ? evidence() :
+      state.route === 'showcase' ? showcase() : home();
+    if (state.route === 'showcase' && state.view === 'play') animate(D.details[state.showcase].flows[state.mode][state.step].moves, null);
+  }
+  function stopPlay() { state.playing = false; if (timer) { clearTimeout(timer); timer = null; } }
+  function setStep(k) { var n = D.details[state.showcase].flows[state.mode].length; state.step = Math.max(0, Math.min(n - 1, k)); render(); }
+  function autoNext() {
+    if (!state.playing) return;
+    var n = D.details[state.showcase].flows[state.mode].length;
+    if (state.step >= n - 1) { stopPlay(); render(); return; }
+    timer = setTimeout(function () { state.step++; render(); autoNext(); }, 4200);
+  }
+
+  app.addEventListener('click', function (ev) {
+    var t = ev.target.closest('[data-filter],[data-link],[data-mode],[data-act],[data-step],[data-part-id],[data-rule],[data-tstep],[data-tact],[data-tvar]');
+    if (!t) return;
+    if (t.dataset.tstep || t.dataset.tact || t.dataset.tvar) { tClick(t); return; }
+    if (t.dataset.filter) { var n = +t.dataset.filter; state.filter = state.filter === n ? 0 : n; render(); }
+    else if (t.dataset.link) { state.link = t.dataset.link; render(); }
+    else if (t.dataset.mode) { stopPlay(); state.mode = t.dataset.mode; state.step = 0; render(); }
+    else if (t.dataset.step) { stopPlay(); setStep(+t.dataset.step); }
+    else if (t.dataset.partId) { state.part = t.dataset.partId; render(); }
+    else if (t.dataset.rule) { state.rule[t.dataset.rule] = t.dataset.val; render(); }
+    else if (t.dataset.act === 'back') { stopPlay(); setStep(state.step - 1); }
+    else if (t.dataset.act === 'next') { stopPlay(); setStep(state.step + 1); }
+    else if (t.dataset.act === 'auto') { if (state.playing) { stopPlay(); render(); } else { state.playing = true; var last = D.details[state.showcase].flows[state.mode].length - 1; if (state.step >= last) state.step = 0; render(); autoNext(); } }
+  });
+  function tClick(t) {
+    if (t.dataset.tvar) { stopPlay(); state.tvar = +t.dataset.tvar; state.tstep = -1; render(); return; }
+    var n = tflow().steps.length, act = t.dataset.tact;
+    if (t.dataset.tstep) { stopPlay(); state.tstep = +t.dataset.tstep; }
+    else if (act === 'back') { stopPlay(); state.tstep = Math.max(0, state.tstep - 1); }
+    else if (act === 'next') { stopPlay(); state.tstep = Math.min(n - 1, state.tstep + 1); }
+    else if (act === 'all') { stopPlay(); state.tstep = -1; }
+    else if (act === 'auto') {
+      if (state.playing) stopPlay();
+      else { state.playing = true; if (state.tstep >= n - 1) state.tstep = -1; state.tstep++; tAuto(); }
+    }
+    render();
+    var bd = document.querySelector('.sq'), r = bd && bd.getBoundingClientRect();
+    if (r && state.tstep >= 0 && (r.top < 60 || r.bottom > window.innerHeight - 120) && r.height < window.innerHeight - 180)
+      window.scrollTo({ top: window.scrollY + r.top - 80, behavior: reduceMotion ? 'auto' : 'smooth' });
+  }
+  function tAuto() {
+    if (!state.playing) return;
+    var n = tflow().steps.length;
+    timer = setTimeout(function () {
+      if (!state.playing || state.route !== 'cap' || state.capView !== 'together') return;
+      if (state.tstep >= n - 1) { stopPlay(); render(); return; }
+      state.tstep++; render(); tAuto();
+    }, 4200);
+  }
+  function hoverCap(ev, on) {
+    if (state.route !== 'home' || !ev.target.closest) return;
+    var d = ev.target.closest('[data-diff]'), c = ev.target.closest('[data-cap]');
+    if (d) lightMap(on ? D.different[+d.dataset.diff].caps.map(function (n) { return 'c' + n; }) : null, '#ring');
+    else if (c) lightMap(on ? ['c' + c.dataset.cap] : null, '#ring');
+  }
+  app.addEventListener('mouseover', function (ev) { hoverCap(ev, true); });
+  app.addEventListener('mouseout', function (ev) { hoverCap(ev, false); });
+  app.addEventListener('focusin', function (ev) { hoverCap(ev, true); });
+  app.addEventListener('focusout', function (ev) { hoverCap(ev, false); });
+  document.addEventListener('keydown', function (ev) {
+    if (state.route === 'cap' && state.capView === 'together') {
+      var tn = tflow().steps.length;
+      if (ev.key === 'ArrowRight') { stopPlay(); state.tstep = Math.min(tn - 1, state.tstep + 1); render(); }
+      if (ev.key === 'ArrowLeft') { stopPlay(); state.tstep = Math.max(0, state.tstep - 1); render(); }
+      if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.closest && ev.target.closest('.sq-step')) { ev.preventDefault(); tClick(ev.target.closest('.sq-step')); }
+      return;
+    }
+    if (state.route !== 'showcase' || state.view !== 'play' || ev.target.closest('input,textarea')) return;
+    if (ev.key === 'ArrowRight') { stopPlay(); setStep(state.step + 1); }
+    if (ev.key === 'ArrowLeft') { stopPlay(); setStep(state.step - 1); }
+  });
+  window.addEventListener('hashchange', readHash);
+  readHash();
+})();

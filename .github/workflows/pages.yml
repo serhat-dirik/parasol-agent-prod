@@ -1,13 +1,15 @@
 ---
 name: pages
 
-# Publishes the Showroom guide (showroom/) to GitHub Pages. Cluster URLs show the marker
-# apps.<your-cluster-domain>; a Showroom deployed on a cluster sets the real ones.
+# Publishes the Showroom guide (showroom/) to GitHub Pages, and the concept demo (concept-demo/) under
+# /concept-demo/. Cluster URLs show the marker apps.<your-cluster-domain>; a Showroom deployed on a cluster
+# sets the real ones.
 on:
   push:
     branches: [main]
     paths:
       - 'showroom/**'
+      - 'concept-demo/**'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 
@@ -49,6 +51,8 @@ jobs:
             --attribute "argocd_url=https://openshift-gitops-server-openshift-gitops.$D" \
             --attribute "mlflow_url=https://rh-ai.$D/mlflow" \
             showroom/site.yml
+      - name: Add the concept demo
+        run: cp -R concept-demo "$GITHUB_WORKSPACE/www/concept-demo"
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
