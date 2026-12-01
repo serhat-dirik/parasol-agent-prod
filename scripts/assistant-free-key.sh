@@ -13,8 +13,13 @@ case "$MODE" in ensure|rotate) ;; *) echo "usage: $0 [ensure|rotate]"; exit 2;; 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 FNS=parasol-assistant-free SUB=parasol-tier-assistant-free
 . "$REPO/scripts/maas-api-keys.sh"
-KEY_NAME=parasol-assistant-free KEY_SUB=$SUB KEY_TTL=7d KEY_DESC="unsecured personal assistant (Showcase 4)" KEY_POD=""
-trap '[ -z "$KEY_POD" ] || oc -n "$NS_T" delete pod "$KEY_POD" --wait=false >/dev/null 2>&1 || true' EXIT
+KEY_NAME=parasol-assistant-free KEY_SUB=$SUB KEY_TTL=7d KEY_DESC="unsecured personal assistant (Showcase 4)" KEY_POD="" ORPHAN_KEY=""
+cleanup() {
+  # a key minted but not stored in the Secret is revoked; the mint pod goes
+  [ -z "$ORPHAN_KEY" ] || maas revoke "$ORPHAN_KEY" || echo "COULD NOT REVOKE MaaS key $ORPHAN_KEY: revoke it (DELETE /maas-api/v1/api-keys/$ORPHAN_KEY)"
+  [ -z "$KEY_POD" ] || oc -n "$NS_T" delete pod "$KEY_POD" --wait=false >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
 
 MODEL="$(oc get maassubscription "$SUB" -n models-as-a-service -o jsonpath='{.spec.modelRefs[0].name}')"
 [ -n "$MODEL" ] || { echo "subscription $SUB has no model (gitops/platform/maas-tiers, bootstrap.sh step 9)"; exit 1; }
@@ -27,11 +32,13 @@ if [ "$MODE" = ensure ] && [ -n "$have" ] && maas active | grep -qx "$have" \
 fi
 read -r new_id key < <(maas mint) || true
 [[ "${key:-}" == sk-* ]] || { echo "MaaS did not return a key on $SUB"; exit 1; }
+ORPHAN_KEY="$new_id"
 # a new Secret, not an apply: no last-applied annotation with the value, and no key of an earlier layout stays
 oc -n "$FNS" delete secret assistant-model --ignore-not-found >/dev/null
 printf '%s' "$key" | oc -n "$FNS" create secret generic assistant-model --from-file=MAAS_API_KEY=/dev/stdin \
   --from-literal=MAAS_KEY_ID="$new_id" --from-literal=MODEL="$MODEL" >/dev/null
 unset key
+ORPHAN_KEY=""
 echo "MaaS key $new_id ($KEY_NAME, $SUB, $MODEL, 7 days) in $FNS/assistant-model"
 maas revoke-other "$new_id"
 if [ "$MODE" = ensure ] && oc get deploy assistant-marcus -n "$FNS" >/dev/null 2>&1; then

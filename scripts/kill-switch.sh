@@ -11,6 +11,8 @@
 #                        subscription cache). Keys are bound to one subscription: no fallback to another, and
 #                        no other subscription changes. "on" puts the saved groups back.
 #   parasol              every Parasol MaaS subscription (models-as-a-service/parasol-*), same mechanism.
+#                        Not parasol-tier-assistant-free: the unsecured assistant's only limit is its budget (Showcase 4),
+#                        and no level switches its subscription.
 #   break-glass          the MCP gateway (gateway-system) and the cluster's MaaS gateway (openshift-ingress)
 #                        scaled to 0: no tool call and no model call for ANY consumer on the cluster.
 # Guarantees kept from the gateway switch: workloads keep running (pods Running and Ready) and the secured
@@ -27,6 +29,7 @@
 set -uo pipefail
 D="$(cd "$(dirname "$0")" && pwd)"
 MNS=models-as-a-service ANN=parasol.example/kill-switch-owner SENTINEL=parasol-kill-switch-off
+FREE_SUB=parasol-tier-assistant-free   # the unsecured assistant's: never switched
 GWS="gateway-system/mcp-gateway-openshift-default openshift-ingress/maas-default-gateway-openshift-default"
 usage() {
   echo "usage: $0 user <name>|agent <agent>|tier <subscription>|parasol|break-glass off|on|status"
@@ -74,6 +77,7 @@ sub_status() {
   else printf '%-28s on  owner %s\n' "$1" "$(oc get maassubscription "$1" -n $MNS -o jsonpath='{.spec.owner}')"; fi
 }
 sub_switch() {  # <subscription> <off|on>
+  [ "$1" != "$FREE_SUB" ] || { echo "$1: the unsecured assistant's subscription is not switched (its only limit is its budget)"; return 1; }
   oc get maassubscription "$1" -n $MNS >/dev/null || return 1
   local saved; saved="$(oc get maassubscription "$1" -n $MNS -o jsonpath="{.metadata.annotations.${ANN//./\\.}}")"
   if [ "$2" = off ] && [ -z "$saved" ]; then
@@ -85,7 +89,7 @@ sub_switch() {  # <subscription> <off|on>
       oc annotate maassubscription "$1" -n $MNS "$ANN-" >/dev/null
   fi
 }
-parasol_subs() { oc get maassubscription -n $MNS -o name | sed 's|.*/||' | grep '^parasol-'; }
+parasol_subs() { oc get maassubscription -n $MNS -o name | sed 's|.*/||' | grep '^parasol-' | grep -vx "$FREE_SUB"; }
 subs_level() {  # <action> <subscription...>
   local a="$1"; shift
   case "$a" in off|on) for s in "$@"; do sub_switch "$s" "$a" || echo "$s: switch $a failed"; done ;; status) ;; *) usage ;; esac

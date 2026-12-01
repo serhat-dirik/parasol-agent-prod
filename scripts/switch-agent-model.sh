@@ -138,7 +138,10 @@ print(yaml.safe_dump_all(docs, sort_keys=False))' "$ASSISTANT_MODEL_NAME" | appl
     return 1
   }
   wait_ref RuntimeReady || { echo "MaaSModelRef $ASSISTANT_MODEL_NAME: upstream not healthy after 3 min; nothing else changed" >&2; exit 1; }
-  for o in maassubscription/parasol-tier-assistant maassubscription/parasol-tier-assistant-free maasauthpolicy/parasol-tier-access; do rename_ref "$o" "$OLD_NAME" "$ASSISTANT_MODEL_NAME"; done
+  for o in maassubscription/parasol-tier-assistant maassubscription/parasol-tier-assistant-free maasauthpolicy/parasol-tier-access; do
+    oc get "$o" -n models-as-a-service >/dev/null 2>&1 || { echo "$o not on the cluster: skipped"; continue; }   # older installs
+    rename_ref "$o" "$OLD_NAME" "$ASSISTANT_MODEL_NAME"
+  done
   wait_ref Ready || { echo "MaaSModelRef $ASSISTANT_MODEL_NAME not Ready after 3 min; $OLD_NAME kept" >&2; exit 1; }
   if [ "$OLD_NAME" != "$ASSISTANT_MODEL_NAME" ]; then
     run oc delete maasmodelrefs.maas.opendatahub.io/"$OLD_NAME" externalmodels.maas.opendatahub.io/"$OLD_NAME" \
