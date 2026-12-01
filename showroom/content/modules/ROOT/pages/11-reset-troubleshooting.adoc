@@ -15,7 +15,7 @@ Reset between every run of the demo, and scan the troubleshooting table once bef
 
 == Reset between runs
 
-The showcases change data: Showcase 1 approves CLM-1001, Showcase 2 pays CLM-1004 on the unsecured portal, and Showcase 5 spends `nina.contractor`'s budget. Showcase 3 only reads: the knowledge base is not changed by any showcase, and the reset leaves it as it is. Showcase 4 delivers mail to Marcus's two assistants, may pay CLM-1028 and CLM-1001 on the unsecured side, leaves memory notes, opens a fraud review on CLM-1028 and may quarantine the secured assistant. Showcase 8 plugs the vendor tool into the unsecured portal, poisons its description, may register it on the secured gateway, and pays CLM-1001 on the unsecured portal. The incident page (09) needs marcus's approval of CLM-1001 on the secured portal.
+The showcases change data: Showcase 1 approves CLM-1001, Showcase 2 pays CLM-1004 on the unsecured portal, and Showcase 5 spends `nina.contractor`'s budget. Showcase 3 only reads: the knowledge base is not changed by any showcase, and the reset leaves it as it is. Showcase 4 delivers mail to Marcus's two assistants, pays CLM-1001 (and may pay CLM-1028) on the unsecured side, leaves memory notes, opens a fraud review on CLM-1028 and may quarantine the secured assistant. Showcase 8 plugs the vendor tool into the unsecured portal, poisons its description, may register it on the secured gateway, and pays CLM-1001 on the unsecured portal. The incident page (09) needs marcus's approval of CLM-1001 on the secured portal.
 
 . In the *Terminal* tab, reset both portals and the token budgets:
 +
@@ -58,7 +58,6 @@ From an administrator's workstation:
 . After a cluster stop and start: `scripts/status.sh` shows every Argo CD application Synced and Healthy (about 10 minutes after the API answers).
 . `scripts/reset.sh`, then `scripts/evidence/showcase4.sh state`: `start state: all green`.
 . `scripts/kill-switch.sh status`: nothing switched off.
-. Not while `scripts/keycloak-agent-image.sh` changes the Keycloak image.
 . Browser: one profile signed in as `marcus` for the portals and both assistants; a second profile or a guest window for `rebecca` and `nina.contractor`.
 . Send "What is waiting for me today?" once to each assistant (the first turn after a restart takes about a minute). In the *Assistant secured* tab, start a *New session* afterwards: its earlier chat sessions stay after a reset.
 
