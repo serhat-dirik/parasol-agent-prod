@@ -1,5 +1,8 @@
 # The assistants' memory scan (spike S9): every 2 minutes, from outside the sandboxes, each Ready sandbox's long-term memory
 # goes entry by entry through NeMo config parasol-memory (memory-scan.py; output lines MEMORY:FLAGGED / MEMORY:SCAN).
+# A Stopped sandbox is started instead: OpenShell 0.1.7 stops a sandbox whose pod went away (node restart, eviction) and
+# never starts it again. So `openshell sandbox stop` lasts at most 2 minutes: to take an assistant out of service, use
+# the kill switch (disable Keycloak client agent-<owner>: no tool rights) or delete the sandbox.
 #  - Placement: namespace openshell, not the workspace namespace parasol-assistants, where admission lets only the OpenShell
 #    gateway and the Agent Sandbox controller create pods. Here the CronJob comes from Argo CD and its Jobs from the
 #    cronjob controller, admitted by one exception in gitops/platform/openshell/vap-openshell-namespace.yaml (Job name
