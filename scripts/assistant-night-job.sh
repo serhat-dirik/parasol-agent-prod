@@ -36,6 +36,9 @@ else
     printf '%s\n' "$out" | grep -vE '^[0-9][0-9T:.Z-]+ +(WARN|ERROR|INFO|DEBUG) openshell:' || true
   }
 fi
+# Secured only: a run that keeps retrying a withheld mail ends after this, before it spends the tier's daily tokens
+# (also scripts/assistant-provision.sh). The unsecured job has no limit.
+NIGHT_JOB_TIMEOUT=600
 job_id() { rpc cron.list '{}' | jq -r '.payload.jobs[] | select(.declarationKey == "parasol:night-mail-check") | .id'; }
 show() {  # the newest run of the job, or the run with id $2
   rpc cron.runs "$(jq -nc --arg i "$1" '{id:$i, limit:5}')" | jq -r --arg r "${2:-}" '
@@ -60,9 +63,10 @@ forget)
     # handled, what it decided). A new job starts without them; the mail ids start again at INBOX/1 after a reset.
     id="$(job_id)"
     if [ -n "$id" ]; then
-      job="$(sed "s|@OWNER@|$OWNER|g" "$(dirname "$0")/../gitops/envs/assistant-common/night-job.json" | jq -c .)"
+      job="$(sed "s|@OWNER@|$OWNER|g" "$(dirname "$0")/../gitops/envs/assistant-common/night-job.json" \
+        | jq -c ".payload.timeoutSeconds = $NIGHT_JOB_TIMEOUT")"
       rpc cron.remove "$(jq -nc --arg i "$id" '{id:$i}')" | jq -e .ok >/dev/null && rpc cron.add "$job" | jq -e .ok >/dev/null \
-        || { echo "night job: not set again"; exit 1; }
+        || { echo "night job: not set again; scripts/assistant-provision.sh $OWNER sets it"; exit 1; }
       echo "night job: set again (its notes from earlier runs gone)"
     fi
     # Chat sessions live in the workspace PVC and OpenClaw holds the store open; there is no admin-RPC method to clear

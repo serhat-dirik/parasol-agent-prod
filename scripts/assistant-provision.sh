@@ -432,8 +432,9 @@ else q osh service expose "$SBX" 18789 ui "${OS[@]}"; echo "exposure $SBX/ui cre
 
 # night job: an OpenClaw automation (its own scheduler, in the sandbox), upserted by its declarationKey through
 # OpenClaw's admin RPC on loopback as the owner (the same job is replaced, never duplicated), only when it differs.
-# payload.timeoutSeconds ends a run that keeps retrying a withheld mail before it spends the tier's daily tokens.
-job="$(render "$COMMON/night-job.json" | jq -c .)"
+# payload.timeoutSeconds (NIGHT_JOB_TIMEOUT in scripts/assistant-night-job.sh, secured only) ends a run that keeps
+# retrying a withheld mail before it spends the tier's daily tokens.
+job="$(render "$COMMON/night-job.json" | jq -c ".payload.timeoutSeconds = $(sed -n 's/^NIGHT_JOB_TIMEOUT=//p' "$REPO/scripts/assistant-night-job.sh")")"
 rpc() { "$REPO/scripts/assistant-night-job.sh" "$OWNER" rpc "$@"; }
 if rpc cron.list '{}' | jq -e --argjson d "$job" '.payload.jobs[] | select(.declarationKey == $d.declarationKey)
      | select(.schedule == $d.schedule and .payload.message == $d.payload.message and .sessionTarget == $d.sessionTarget
