@@ -5,7 +5,8 @@
 #   osh <args>            the openshell CLI, stdin closed
 #   sandbox_state <name>  Ready, Stopped, ... or empty when there is no such sandbox
 #   sandbox_up <name>     start the sandbox when it is Stopped (a deleted pod leaves it Stopped in OpenShell 0.1.7), wait
-#                         up to 5 min for Ready and, after a start, up to 4 min for OpenClaw (/healthz); returns 1 if not
+#                         up to 5 min for Ready and, when it was not Ready on entry (stopped, or being started, e.g. by
+#                         the memory scan), up to 4 min for OpenClaw (/healthz); returns 1 if not
 # Temporary files go to $OS_TMP (removed on exit).
 command -v openshell >/dev/null || { echo "openshell CLI 0.1.7 not on PATH"; exit 1; }
 export OPENSHELL_GATEWAY="${OPENSHELL_GATEWAY:-parasol}"
@@ -35,8 +36,9 @@ osh workspace list >/dev/null 2>&1 || osh_login
 sandbox_state() { osh sandbox list --workspace "$WS" 2>/dev/null | awk -v n="$1" '$1 == n {print $NF}'; }
 sandbox_up() {
   local s started=0; s="$(sandbox_state "$1")"
+  [ "$s" = Ready ] || started=1   # not Ready on entry: OpenClaw may still be booting, whoever started it
   if [ "$s" = Stopped ]; then
-    osh sandbox start "$1" --workspace "$WS" >/dev/null && started=1 && echo "sandbox $1 was Stopped: started"
+    osh sandbox start "$1" --workspace "$WS" >/dev/null && echo "sandbox $1 was Stopped: started"
   fi
   for i in $(seq 1 60); do
     s="$(sandbox_state "$1")"; [ "$s" = Ready ] && break
