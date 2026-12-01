@@ -7,6 +7,7 @@
 * xref:03-showcase1-colleague.adoc[03. Showcase 1: The overstepping colleague]
 * xref:04-showcase2-document.adoc[04. Showcase 2: The customer's document]
 * xref:05-showcase3-confidential-document.adoc[05. Showcase 3: The confidential document]
+* xref:06-showcase4-own-assistant.adoc[06. Showcase 4: Marcus's own assistant]
 
 .Operations
 * xref:07-showcase5-night-shift.adoc[07. Showcase 5: The night shift]

@@ -34,6 +34,9 @@
 #     profile, sandbox policy and OpenClaw configuration on the new model; a Stopped sandbox is started. Needs the
 #     openshell CLI 0.1.7.
 #   4 ASSISTANT_MODEL/ASSISTANT_ENDPOINT in install.env
+#   Qwen only: both OpenClaw configurations (gitops/envs/assistant-{free,secured}/openclaw.json) set
+#   compat.thinkingFormat qwen-chat-template and thinkingDefault off; for a model of another family, remove or adapt
+#   both before the switch.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

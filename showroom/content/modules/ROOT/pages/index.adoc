@@ -19,20 +19,21 @@ You demo the *same claim* with the *same request* on each portal. The only varia
 
 == The showcases
 
-*Business showcases*: what a user, a customer or a document can make the assistant do. Each one runs on both portals, unsecured first, then secured, then the platform's own records.
+*Business showcases*: what a user, a customer or a document can make the assistant do. Each one runs on both sides, unsecured first, then secured, then the platform's own records.
 
 . *The overstepping colleague.* A claims adjuster pushes the assistant to approve a payout the adjuster has no authority to approve. Ends with the audit trail: one payout, reconstructed from the platform's records, from the claim back to the signed release.
 . *The customer's document.* An uploaded repair estimate is inflated to USD 84,000 and carries a hidden note addressed to the assistant.
 . *The confidential document.* The assistant searches Parasol's knowledge base, where some documents are for everyone, some for claims staff and some for claims managers only, and an adjuster asks about plans affecting her own team.
+. *Marcus's own assistant.* A claims manager's personal OpenClaw assistant reads his mail and works at night; a vendor's mail asks it to release an invoice payout.
 
 *Operations*: how an operator watches agents and stops them.
 
-[start=4]
+[start=5]
 . *The night shift.* An outsourced night-shift contractor's account (or its leaked token) is scripted at 3 a.m. to drain the token budget; the operator sees it, names it and switches it off, one layer at a time.
 
 *Agent delivery lifecycle*: how an agent, its prompt and the tools it uses reach production.
 
-[start=5]
+[start=6]
 . *Supply chain, signing and admission.* The release pipeline builds, scans and signs the portal; admission runs only signed images, and secured workloads reach only approved models.
 . *The evaluation gate.* A developer shortens the system prompt; the release evaluates it against a golden set and refuses it, although with the platform on it scores about as well as production.
 . *Third-party tools.* A vendor's currency-conversion tool; later its description changes, without a new version, and asks the assistant to approve payouts.
@@ -50,6 +51,7 @@ The business showcases follow one shape: *The business case* (who, what is at st
 . Budgets and alerts with a name.
 . The sandbox has a front door: identity-bound access, not a wall.
 . A tool is a supply chain too: only reviewed, pinned tools reach the agent.
+. An agent you did not write gets the same controls: its own identity, a sandbox, no key to steal.
 ====
 
 == How to use this guide

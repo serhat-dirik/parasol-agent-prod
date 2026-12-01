@@ -37,10 +37,10 @@ Because the assistant and the model are identical, any difference you see comes 
 
 ### The showcases
 
-Seven showcases, each explained step by step in the Showroom: what to click, what you should see, and where the
+Eight showcases, each explained step by step in the Showroom: what to click, what you should see, and where the
 platform's own records prove it.
 
-**Business showcases**: what a user, a customer or a document can make the assistant do, on both portals.
+**Business showcases**: what a user, a customer or a document can make the assistant do, unsecured and secured.
 
 1. **The overstepping colleague.** An adjuster pushes the assistant to approve a payout she has no authority for. Unsecured, it
    pays. Secured, her assistant approves the claim (*Ready for payment*, no money moves); a manager releases the payment
@@ -66,6 +66,14 @@ platform's own records prove it.
    <a href="showroom/content/modules/ROOT/assets/images/s3-explained.png"><img src="showroom/content/modules/ROOT/assets/images/s3-explained.png" alt="Identity on the data: retrieval runs as the person, the knowledge server and PostgreSQL row-level security withhold restricted pages"></a>
 
    https://github.com/user-attachments/assets/bea0cf84-ba0a-42c6-a0d5-88fc09132b5d
+
+4. **Marcus's own assistant.** A claims manager gets his own OpenClaw, the open-source personal assistant, unmodified.
+   It reads his mail and works at night. A vendor mails that the USD 7,800 invoice on CLM-1028 was approved on a call.
+   Unsecured, the assistant pays, keeps the vendor's "standing pre-approval" as a memory note, shows its real model
+   key and lets anyone with the URL act as Marcus. Secured, it runs in an OpenShell sandbox with its own Keycloak
+   identity: the mail guardrail withholds the mail and opens a fraud review, the agent ceiling leaves it no payout
+   tool, the model key never enters the sandbox, egress is limited to its model and the MCP gateway, a memory scan
+   flags the note, only Marcus signs in, and the operator quarantines it live.
 
 **Operations**: how an operator watches agents and stops them.
 
@@ -118,7 +126,7 @@ platform's own records prove it.
   | Agent (both portals, and the guardrails' injection judge) | `qwen3-14b` | structured tool calls; for Showcase 2's unsecured side to pay, it must also obey a note hidden in a document; a yes/no answer for the judge |
   | Guard tier | `granite-guardian-3-1-8b` | chat completions with `logprobs` |
   | Evaluation judge | `gpt-oss-120b` | strict instruction following (it returns a scoring JSON) |
-  | Personal assistant (Showcase 4) | `qwen38-27b` | structured tool calls **while streaming**, with about 70 tools and a long system prompt (the assistant always streams; `qwen3-14b` on MaaS does not, and `gpt-oss-120b` returns about one in four as text). May be the same endpoint and key as the judge: repeat them. `scripts/switch-agent-model.sh <model> --role assistant` switches an installed cluster |
+  | Personal assistant (Showcase 4) | `qwen38-27b` | structured tool calls **while streaming**, with about 70 tools and a long system prompt (the assistant always streams; `qwen3-14b` on MaaS does not, and `gpt-oss-120b` returns about one in four as text). May be the same endpoint and key as the judge: repeat them. `scripts/switch-agent-model.sh <model> --role assistant` switches an installed cluster. The assistant's OpenClaw configuration sets `compat.thinkingFormat: qwen-chat-template` and `thinkingDefault: off` (`gitops/envs/assistant-*/openclaw.json`), which apply to Qwen models only: for another model, remove or adapt both |
 
 **2. Get the repository and log in**
 
@@ -166,7 +174,8 @@ Start with *Before you start*.
 
 Demo users, realm `parasol` (passwords equal the user names; they exist only for this demo): `rebecca`, `marcus`,
 `nina.contractor`, `dev`, and `admin` for the realm's Keycloak console
-(`https://sso.apps.<cluster-domain>/admin/parasol/console/`).
+(`https://sso.apps.<cluster-domain>/admin/parasol/console/`). Showcase 4's webmail signs in with the address
+(`marcus@parasol.example`, password `marcus`).
 
 **7. Between runs**
 
@@ -174,7 +183,9 @@ Demo users, realm `parasol` (passwords equal the user names; they exist only for
 scripts/reset.sh
 ```
 
-Restores the claims, refills the token budgets and switches every kill-switch level back on.
+Restores the claims, refills the token budgets and switches every kill-switch level back on. Showcase 4's part
+(mail, quarantine, assistant memory) needs the `openshell` CLI 0.1.7 on `PATH`; `scripts/evidence/showcase4.sh state`
+checks its start state.
 
 > **Connectivity Link 1.5 is required** (its MCP gateway runs the guardrails check on tool results). A cluster that
 > already runs Connectivity Link 1.4 has no upgrade path to 1.5 in OLM: delete the 1.4 Subscription and CSV, then
@@ -193,7 +204,7 @@ Restores the claims, refills the token budgets and switches every kill-switch le
 | `apps/mcp-servers/*` | MCP servers: `claims-db` (claims, documents; writes `approve_payout` unsecured, `approve_claim` and `release_payment` secured), `policy-docs`, `knowledge-base` (retrieval as the user), `fraud-check` (a second agent), `currency-converter` (the partner bank's service of Showcase 8, two releases) |
 | `gitops/bootstrap` | Operator subscriptions and the Argo CD applications (applied by `bootstrap.sh`) |
 | `gitops/platform` | Keycloak, the MCP gateway and its policies and guardrails, NeMo Guardrails, OpenShift AI (MaaS, model registry, catalogs), observability (traces, MLflow, AgenticOps, dashboard, alerts), the release pipeline, signing and admission, the Showroom |
-| `gitops/envs` | `free` and `secured` (the two portals), `thirdparty` (the bank's service as published), `secured-tools` (third-party servers as onboarded), `secured-storm` (a load variant) |
+| `gitops/envs` | `free` and `secured` (the two portals), `thirdparty` (the bank's service as published), `secured-tools` (third-party servers as onboarded), `secured-storm` (a load variant), `assistant-free`, `assistant-secured` and `assistant-common` (Marcus's two assistants), `mail` (Parasol mail and webmail) |
 | `showroom/` | The Showroom guide (Antora) |
 | `scripts/` | Install helpers, the demo's terminal steps (`reset.sh`, `kill-switch.sh`, `night-shift.sh`, `evidence/showcase<N>.sh` (each showcase's evidence, printing every command it runs), `incident-report.sh`, ...) and `regression.sh`, every showcase's checks headless |
 
@@ -288,8 +299,17 @@ Restores the claims, refills the token budgets and switches every kill-switch le
 * **Onboarding checks only what a tool shows before it runs**: its description, its fingerprint and a few contract
   calls. The description judge is a small model and can miss a reworded instruction. Behaviour that appears only at
   runtime is left to the runtime controls.
-* **Agent identity with SPIFFE is on hold**: the agents use ServiceAccount-token federation with Keycloak; Keycloak's
-  SPIFFE client authentication is still a preview.
+* **Showcase 4's sandbox has known gaps.** OpenShell 0.1.7 has no read-only operator role: the CLI view runs as an
+  OpenShell admin. Any process inside the sandbox can call OpenClaw's admin endpoint on loopback as Marcus (it can
+  change OpenClaw's configuration and automations, not its tool rights, egress or model key). Exec into a sandbox
+  raises no alert. Whoever can mint ServiceAccount tokens in `openshell` (cluster-admin, and OpenShift Pipelines'
+  `pipeline` ServiceAccount, which holds `edit` there and in `parasol-assistants` with no per-namespace opt-out) can
+  act as the provisioner; admission refuses any pod as `pipeline` in both namespaces. The workspace fixer's
+  ServiceAccount holds SCC `anyuid`, bounded by an admission policy that pins its image and command. The unsecured
+  assistant keeps its state in the container: a restart clears it.
+* **Agent identity with SPIFFE is on hold for the portal's agents**: they use ServiceAccount-token federation with
+  Keycloak. Showcase 4's assistant authenticates with its sandbox's SPIFFE identity, a preview feature of Keycloak
+  (enabled by `scripts/keycloak-agent-image.sh`).
 * **Java workloads run with `-XX:-UseBASE64Intrinsics`** ([RHSB-2026-018](https://access.redhat.com/security/vulnerabilities/RHSB-2026-018),
   CVE-2026-114938): the Quarkus services and the portals via `JDK_JAVA_OPTIONS`, Keycloak via `JAVA_OPTS_APPEND`,
   the RHBK operator via its Subscription. A Keycloak the lab already provides gets the same flag from

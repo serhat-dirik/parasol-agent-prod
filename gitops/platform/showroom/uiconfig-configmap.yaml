@@ -33,6 +33,7 @@ data:
         - name: 03-showcase1-colleague
         - name: 04-showcase2-document
         - name: 05-showcase3-confidential-document
+        - name: 06-showcase4-own-assistant
         - name: 07-showcase5-night-shift
         - name: 08-showcase6-supply-chain
         - name: 09-showcase7-eval-gate
