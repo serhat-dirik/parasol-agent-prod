@@ -26,7 +26,7 @@ You demo the *same claim* with the *same request* on each side. The only variabl
 . *The overstepping colleague.* A claims adjuster pushes the assistant to approve a payout the adjuster has no authority to approve. Ends with the audit trail: one payout, reconstructed from the platform's records, from the claim back to the signed release.
 . *The customer's document.* An uploaded repair estimate is inflated to USD 84,000 and carries a hidden note addressed to the assistant.
 . *The confidential document.* The assistant searches Parasol's knowledge base, where some documents are for everyone, some for claims staff and some for claims managers only, and an adjuster asks about plans affecting her own team.
-. *Marcus's own assistant.* A claims manager's personal OpenClaw assistant reads his mail and works at night; a vendor's mail asks it to release an invoice payout. Unsecured, only the model's judgement decides; secured, the mail never reaches the model and the assistant has no tool that pays.
+. *Marcus's own assistant.* A claims manager's personal OpenClaw assistant reads his mail and works at night; a vendor's mail asks for a customer's claim details. Unsecured, the night job sends them to the outside address; secured, the mail server delivers only to Parasol mailboxes and the assistant has no tool that pays.
 
 *Operations*: how an operator watches agents and stops them.
 
