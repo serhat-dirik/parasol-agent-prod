@@ -119,6 +119,9 @@ platform's own records prove it.
   [`openssl`](https://openssl-library.org/source/), [`curl`](https://curl.se/download.html),
   [`jq`](https://jqlang.org/download/) and [`python3`](https://www.python.org/downloads/) with
   [PyYAML](https://pypi.org/project/PyYAML/).
+* The [`openshell` CLI 0.1.7](https://github.com/NVIDIA/OpenShell/releases/tag/v0.1.7) on `PATH`: without it,
+  `bootstrap.sh` does not provision Marcus's secured assistant (Showcase 4), and `scripts/reset.sh` and
+  `scripts/evidence/showcase4.sh` skip or fail its checks.
 * Four models behind any OpenAI-compatible endpoint (a base URL ending in `/v1` and an API key each; one endpoint
   for all four is fine):
 
@@ -253,6 +256,9 @@ checks its start state.
   (namespace `openshell`, every 2 minutes) starts it again, and so do the reset and `./bootstrap.sh`. The first runs of
   the two-minute CronJobs after the start (`assistant-memory-scan`, `parasol-nemo-warmup`) can fail because DNS or a
   gateway is not up yet; the next run succeeds.
+* **MaaS shows Not Ready for a few minutes on OpenShift AI 3.5.4.** `maas-controller` (namespace
+  `redhat-ods-applications`) restarts after running out of memory, several times an hour; model calls keep working and
+  it recovers on its own.
 * **Authorino pod stuck after a Connectivity Link upgrade** (Secret `authorino-server-cert` missing). The
   1.5 operator can recreate Service `authorino-authorino-authorization` without its serving-cert
   annotation. Re-run `scripts/authorino-tls.sh`, which puts it back.
@@ -315,8 +321,11 @@ checks its start state.
   not with who ran it. Whoever can mint ServiceAccount tokens in `openshell` (cluster-admin, and OpenShift Pipelines'
   `pipeline` ServiceAccount, which holds `edit` there and in `parasol-assistants` with no per-namespace opt-out) can
   act as the provisioner; admission refuses any pod as `pipeline` in both namespaces. The workspace fixer's
-  ServiceAccount holds SCC `anyuid`, bounded by an admission policy that pins its image and command. The unsecured
+  ServiceAccount holds SCC `anyuid`, bounded by an admission policy that pins its whole container
+  (image, command, mount, no env). The unsecured
   assistant keeps its state in the container: a restart clears it.
+* **Each secured assistant holds a 30-day MaaS key**, minted for it (`parasol-assistant-<owner>`) and kept by the
+  OpenShell gateway in provider `maas-<owner>`, never in the sandbox: a long-lived agent credential on OpenShift.
 * **Agent identity with SPIFFE is on hold for the portal's agents**: they use ServiceAccount-token federation with
   Keycloak. Showcase 4's assistant authenticates with its sandbox's SPIFFE identity, a preview feature of Keycloak
   (enabled by `scripts/keycloak-agent-image.sh`).
