@@ -21,7 +21,8 @@
 #  - provider agent-identity (profile parasol-agent-identity): the supervisor's token grant with the sandbox SPIFFE ID,
 #    injected into MCP calls; provider maas-<owner> (profile parasol-maas-assistant): a MaaS key on subscription
 #    parasol-tier-assistant, minted here and held only by the OpenShell gateway (the sandbox sees a placeholder);
-#    ROTATE_MAAS_KEY=1 puts a new key into the provider; every other key of the assistant is revoked
+#    ROTATE_MAAS_KEY=1 puts a new key into the provider; every other key of the assistant is revoked; the sandbox's pod
+#    is restarted so OpenClaw drops the old key (about 3 minutes)
 #  - sandbox <owner> from the allowed OpenClaw digest with policy-normal (model path = ASSISTANT_MODEL_NAME), CronJob
 #    workspace-sticky-<owner> (the workspace sticky bit at every start), the OpenClaw configuration, persona and skill
 #    catalog (uploaded when their content changed), the exposure "ui" (strip) and the night job (OpenClaw automation
@@ -255,11 +256,12 @@ PROVIDERS="$(osh provider list "${OS[@]}" | awk 'NR > 1 {print $1}')"
 if grep -qx agent-identity <<<"$PROVIDERS"; then echo "provider agent-identity exists"
 else q osh provider create "${OS[@]}" --name agent-identity --type parasol-agent-identity --runtime-credentials; echo "provider agent-identity created"; fi
 # MaaS key: minted only when provider maas-<owner> is missing, or on request (ROTATE_MAAS_KEY=1: a new key goes into the
-# provider in place, the sandbox keeps running). Minted from inside the cluster (the MaaS gateway is ClusterIP) as
+# provider in place; the running OpenClaw keeps resolving the key it started with, now revoked, so the sandbox's pod is
+# restarted below). Minted from inside the cluster (the MaaS gateway is ClusterIP) as
 # ServiceAccount parasol-maas-tiers/maas-tier-client, whose group subscription parasol-tier-assistant admits; never
 # printed, never in a Secret. Afterwards every other active key of this assistant (parasol-assistant-<owner>) is
 # revoked; a key that does not reach the provider is revoked on exit.
-HAVE=0; grep -qx "maas-$OWNER" <<<"$PROVIDERS" && HAVE=1
+HAVE=0 ROTATED=0; grep -qx "maas-$OWNER" <<<"$PROVIDERS" && HAVE=1
 if [ $HAVE = 1 ] && [ "${ROTATE_MAAS_KEY:-0}" != 1 ]; then
   echo "provider maas-$OWNER exists (key kept; ROTATE_MAAS_KEY=1 replaces it)"
 else
@@ -272,7 +274,7 @@ else
   export MAAS_API_KEY
   if [ $HAVE = 1 ]; then
     q osh provider update "maas-$OWNER" "${OS[@]}" --credential MAAS_API_KEY --wait
-    echo "provider maas-$OWNER updated with key $new_id"
+    echo "provider maas-$OWNER updated with key $new_id"; ROTATED=1
   else
     q osh provider create "${OS[@]}" --name "maas-$OWNER" --type parasol-maas-assistant --credential MAAS_API_KEY
     echo "provider maas-$OWNER created with key $new_id"
@@ -286,6 +288,13 @@ fi
 sed "s|/models-as-a-service/[^/]*/v1/chat/completions|/models-as-a-service/$MODEL/v1/chat/completions|" \
   "$REPO/gitops/platform/openshell/policy-normal.yaml" > "$TMP/policy-normal.yaml"
 state() { osh sandbox list "${OS[@]}" 2>/dev/null | awk -v n="$SBX" '$1 == n {print $NF}'; }
+# after a key rotation: delete the sandbox's pod (OpenShell 0.1.7 then reports the sandbox Stopped; the workspace PVC
+# stays) and start it below, so OpenClaw starts on the new key
+if [ $ROTATED = 1 ] && oc get pod "$SBX" -n "$WS" >/dev/null 2>&1; then
+  oc delete pod "$SBX" -n "$WS" --wait=true --timeout=120s >/dev/null
+  for i in $(seq 1 36); do [ "$(state)" = Stopped ] && break; echo "  sandbox $SBX: $(state) after its pod was deleted ($((i * 5))s)"; sleep 5; done
+  echo "sandbox $SBX: pod deleted for the new key ($(state))"
+fi
 if [ "$(state)" = Stopped ]; then
   # the memory scan may start it at the same moment: a failed start is fine when it is no longer Stopped
   q osh sandbox start "$SBX" "${OS[@]}" || [ "$(state)" != Stopped ]; echo "sandbox $SBX was stopped: started"

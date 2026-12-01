@@ -6,7 +6,7 @@
 #           exit 1 when no completion status arrived in that time
 #   last    the latest run's status and summary
 #   forget  back to the start state: long-term memory (MEMORY.md, DREAMS.md, memory/) removed; the unsecured
-#           assistant keeps everything in its container, so --free restarts it (memory and sessions gone, about 2 min).
+#           assistant keeps everything in its container, so --free restarts it (memory and sessions gone, 2 to 6 min).
 #           A secured sandbox's night job is set again, without its notes from earlier runs; its chat sessions stay (no
 #           admin-RPC method clears a running store).
 #   rpc     one OpenClaw admin RPC call (JSON out)
@@ -53,8 +53,12 @@ forget)
   if [ $FREE = 1 ]; then
     oc rollout restart "deploy/assistant-$OWNER" -n "$FNS" >/dev/null
     oc rollout status "deploy/assistant-$OWNER" -n "$FNS" --timeout=300s >/dev/null
-    for _ in $(seq 1 12); do [ -n "$(job_id 2>/dev/null)" ] && break; sleep 10; done   # the sidecar sets the job again
-    [ -n "$(job_id 2>/dev/null)" ] || { echo "unsecured assistant of $OWNER restarted, but its night job is not set"; exit 1; }
+    # the night-job sidecar sets the job again once OpenClaw answers (often 2 to 4 min after a restart): up to 6 min
+    for i in $(seq 1 36); do
+      [ -n "$(job_id 2>/dev/null)" ] && break
+      [ $((i % 3)) = 0 ] && echo "  night job not set yet ($((i * 10))s after the restart)"; sleep 10
+    done
+    [ -n "$(job_id 2>/dev/null)" ] || { echo "unsecured assistant of $OWNER restarted, but its night job is not set after 6 min"; exit 1; }
     echo "unsecured assistant of $OWNER restarted: memory and sessions gone, night job set"
   else
     osh sandbox exec "$OWNER" --workspace "$WS" --no-tty -- \
