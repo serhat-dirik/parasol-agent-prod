@@ -5,13 +5,17 @@
 # The MLflow pipeline keeps a whole trace only if one of its spans is the portal's turn root
 # (ChatMessage) or carries gen_ai.agent.name (the claims agent's tool spans, the fraud-check agent), or is a turn of a
 # secured personal assistant (OpenClaw, service parasol-personal-assistant, which sets no gen_ai.agent.name): a chat or
-# night-job turn has an openclaw.message.processed or openclaw.run span; OpenClaw's other traces (one per Control UI
-# RPC, diagnostic phases) stay in Tempo only.
+# night-job turn has an openclaw.model.call span, which ends seconds into the turn, so a turn longer than decision_wait
+# (a quarantined turn retrying its tools, a long night job) is still kept; openclaw.message.processed and openclaw.run
+# cover a turn that never reached the model. OpenClaw's other traces (one per Control UI RPC, diagnostic phases) stay
+# in Tempo only.
 # The assistant's owner: OpenClaw puts only service.name in its resource, so it sends its owner as the OTLP header
 # x-parasol-owner (openclaw.json, rendered per sandbox by scripts/assistant-provision.sh) and the collector copies it
-# onto that service's spans as enduser.id and user.id (MLflow shows user.id as the trace's user). Its turn span
-# (openclaw.message.processed) becomes the root: a night-job turn names the cron request as its parent, a span OpenClaw
-# never exports, and MLflow shows a trace without a root as in progress, with no prompt or answer.
+# onto that service's spans as enduser.id and user.id (MLflow shows user.id as the trace's user). The sandbox can
+# change that header; the connection comes from the OpenShell supervisor pod (os-supervisor-<sandbox id>), which
+# carries no owner label, so the collector cannot check it. The identity-checked record is the MCP gateway log.
+# The turn span (openclaw.message.processed) becomes the root: a night-job turn names the cron request as its parent,
+# a span OpenClaw never exports, and MLflow shows a trace without a root as in progress, with no prompt or answer.
 # Background traffic (MCP gateway polls, health checks, detector calls) stays in Tempo only.
 # The collector image has no groupbytrace processor; tail_sampling buffers each trace itself and
 # decides 5 s after the root span arrived, or after decision_wait for a trace whose root never
@@ -83,7 +87,7 @@ spec:
               span:
                 - 'name == "ChatMessage"'
                 - 'attributes["gen_ai.agent.name"] != nil'
-                - 'resource.attributes["service.name"] == "parasol-personal-assistant" and (name == "openclaw.message.processed" or name == "openclaw.run")'
+                - 'resource.attributes["service.name"] == "parasol-personal-assistant" and (name == "openclaw.model.call" or name == "openclaw.message.processed" or name == "openclaw.run")'
     exporters:
       otlp/tempo:
         endpoint: tempo-parasol:4317

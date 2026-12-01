@@ -441,10 +441,11 @@ else q osh service expose "$SBX" 18789 ui "${OS[@]}"; echo "exposure $SBX/ui cre
 job="$(render "$COMMON/night-job.json" | jq -c ".payload.timeoutSeconds = $(sed -n 's/^NIGHT_JOB_TIMEOUT=//p' "$REPO/scripts/assistant-night-job.sh")")"
 rpc() { "$REPO/scripts/assistant-night-job.sh" "$OWNER" rpc "$@"; }
 # a configuration uploaded above can restart the gateway after /healthz answered (a diagnostics or plugin change):
-# the first admin RPC is retried for up to 2 minutes
+# the first admin RPC gets 12 tries, 10 s apart (each try may itself wait up to 60 s)
 for i in $(seq 1 12); do
-  crons="$(rpc cron.list '{}' 2>/dev/null)" && jq -e .ok <<<"$crons" >/dev/null 2>&1 && break
-  echo "  OpenClaw admin RPC in $SBX not answering yet ($((i * 10))s)"; sleep 10
+  crons="$(rpc cron.list '{}' 2>"$TMP/rpc.err")" && jq -e .ok <<<"$crons" >/dev/null 2>&1 && break
+  [ "$i" -lt 12 ] || { echo "OpenClaw admin RPC in $SBX failed 12 times; last answer:"; echo "$crons" | tail -5; tail -5 "$TMP/rpc.err"; }
+  echo "  OpenClaw admin RPC in $SBX not answering yet (try $i of 12)"; sleep 10
 done
 if jq -e --argjson d "$job" '.payload.jobs[] | select(.declarationKey == $d.declarationKey)
      | select(.schedule == $d.schedule and .payload.message == $d.payload.message and .sessionTarget == $d.sessionTarget
