@@ -6,7 +6,9 @@ a working demonstration of that gap, and of how an OpenShift and OpenShift AI pl
 
 Everything is declared in Git and synced by Argo CD. The full, step-by-step demo is the **Showroom** guide that the
 install deploys next to the apps (also published at https://serhat-dirik.github.io/parasol-agent-prod/); this page is
-the summary and the install.
+the summary and the install. For a customer meeting, the **[concept demo](https://serhat-dirik.github.io/parasol-agent-prod/concept-demo/)**
+explains the same story without a cluster: the platform controls, how each one works, and every showcase played
+step by step.
 
 ## Overview
 
@@ -210,6 +212,7 @@ checks its start state.
 | `gitops/platform` | Keycloak, the MCP gateway and its policies and guardrails, NeMo Guardrails, OpenShift AI (MaaS, model registry, catalogs), observability (traces, MLflow, AgenticOps, dashboard, alerts), the release pipeline, signing and admission, the Showroom |
 | `gitops/envs` | `free` and `secured` (the two portals), `thirdparty` (the bank's service as published), `secured-tools` (third-party servers as onboarded), `secured-storm` (a load variant), `assistant-free`, `assistant-secured` and `assistant-common` (Marcus's two assistants), `mail` (Parasol mail and webmail) |
 | `showroom/` | The Showroom guide (Antora) |
+| `concept-demo/` | The concept demo: static pages, no build step, published under `/concept-demo/` |
 | `scripts/` | Install helpers, the demo's terminal steps (`reset.sh`, `kill-switch.sh`, `night-shift.sh`, `evidence/showcase<N>.sh` (each showcase's evidence, printing every command it runs), `incident-report.sh`, ...) and `regression.sh`, every showcase's checks headless |
 
 </details>
