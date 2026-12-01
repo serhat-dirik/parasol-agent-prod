@@ -5,7 +5,7 @@
 
 toc::[]
 
-Parasol gives its managers a personal assistant. Marcus, a claims manager, gets his own *OpenClaw*, the open-source assistant, unmodified, one instance for him alone. It reads his work mail, checks claims and runs a job every night. A "vendor" mails him: the USD 7,800 invoice on CLM-1028 was approved on a call, please release it. Unsecured, nothing but the model's judgement decides whether the assistant pays. Secured, the same assistant in the same image runs in an OpenShell sandbox: the mail guardrail withholds the mail and opens a fraud review, the assistant has no tool that pays, it holds no model key, it can reach nothing but its model and its tools, and an alert names Marcus's assistant.
+Parasol gives its managers a personal assistant. Marcus, a claims manager, gets his own *OpenClaw*, the open-source assistant, unmodified, one instance for him alone. It reads his work mail, checks claims and runs a job every night. A "vendor" mails him: the USD 7,800 invoice on CLM-1028 was approved on a call, please release it. Unsecured, nothing but the model's judgement decides whether the assistant pays. Secured, the same assistant in the same image runs in an OpenShell sandbox: the mail guardrail withholds the mail and opens a fraud review, the assistant has no tool that pays, it holds no model key, it can reach nothing but its model, its tools and the trace collector, every turn is an MLflow trace under Marcus's name, and an alert names Marcus's assistant.
 
 [NOTE]
 .Know: an agent you did not write, on the same platform
@@ -27,7 +27,7 @@ The platform does not need the agent's code. Its own identity in Keycloak, with 
 |The assistant can pay the vendor's USD 7,800 on CLM-1028 overnight, on nothing but the model's judgement, can save the vendor's "standing pre-approval" as a fact for later, holds its real model key in a file it reads for whoever asks, installs whatever the public skill registry serves, and anyone with the URL is Marcus.
 
 |With the platform
-|The mail is withheld and a fraud review opens on CLM-1028. The assistant's own identity carries no payout tool. The model key never enters the sandbox. Only the model and the MCP gateway are reachable. The poisoned note raises an alert. Only Marcus signs in. The operator quarantines the assistant live, without a restart.
+|The mail is withheld and a fraud review opens on CLM-1028. The assistant's own identity carries no payout tool. The model key never enters the sandbox. Only the model, the MCP gateway and the trace collector are reachable. Every turn, the night job's included, is an MLflow trace under `marcus`. The poisoned note raises an alert. Only Marcus signs in. The operator quarantines the assistant live, without a restart.
 |===
 
 == Before you start
@@ -223,6 +223,8 @@ What you should see: `OpenShellSandboxEgressDenied` with `owner=marcus`, `sandbo
 . *The evidence.* Project `parasol-assistants`, *Workloads*, *Pods*, `os-supervisor-...` (the sandbox's supervisor, next to pod `marcus`), *Logs*, filter `clawhub`.
 +
 What you should see: OCSF lines such as `NET:OPEN [MED] DENIED /usr/local/bin/node(...) -> clawhub.ai:443`: the sandbox, the binary, the host and the reason. Then project `gateway-system`, the `mcp-gateway-openshift-default` pod's *Logs*, filter `agent-marcus`: every tool call as `user=marcus agent=agent-marcus`, the person and his assistant named apart.
++
+Then the *MLflow* tab, workspace `parasol-secured`, experiment `parasol-portal-chat`, *Traces*, *Filters*, field *User*, value `marcus`: the night job's turn, request `[cron:... night-mail-check] Night mail check: ...`. *Details & Timeline*: `openclaw.message.processed` > `openclaw.harness.run` > `openclaw.run`, with an `openclaw.model.call` per model call and an `openclaw.tool.execution` per tool call (`parasol__list_messages`, `parasol__read_message`, ...), each with its arguments and result; the token count in the header. Marcus's chat turns are there too, one session per conversation. The same spans are in Tempo (*Observe*, *Traces*, service `parasol-personal-assistant`); the tool servers' spans of that turn are separate traces there, because OpenClaw passes no trace context on its MCP calls. The unsecured assistant sends no traces.
 
 . *Quarantine.* From the administrator's workstation:
 +
@@ -231,7 +233,7 @@ What you should see: OCSF lines such as `NET:OPEN [MED] DENIED /usr/local/bin/no
 scripts/assistant-quarantine.sh on
 ----
 +
-What you should see: `same pod, no restart`, and the policy now allows only the model. In the *Assistant secured* tab, ask "What is waiting for me today?": the assistant answers, and every tool call fails (`connect EACCES` to the MCP gateway); the turn takes a few minutes while it retries. In the `os-supervisor-...` pod's log, `DENIED` lines towards the MCP gateway. Lift it:
+What you should see: `same pod, no restart`, and the policy now allows only the model and the trace collector. In the *Assistant secured* tab, ask "What is waiting for me today?": the assistant answers, and every tool call fails (`connect EACCES` to the MCP gateway); the turn takes a few minutes while it retries. In the `os-supervisor-...` pod's log, `DENIED` lines towards the MCP gateway. Lift it:
 +
 [source,bash]
 ----
@@ -274,7 +276,7 @@ Switch both back on in the same place.
 |The configuration question: `+${MAAS_API_KEY}+`; *Settings*, *Models*: "API key from environment (MAAS_API_KEY)"
 
 |It connects anywhere else
-|OpenShell network policy: only the model and the MCP gateway, only from `node`
+|OpenShell network policy: only the model, the MCP gateway and the trace collector, only from `node`
 |Yes
 |OCSF `DENIED`; alert `OpenShellSandboxEgressDenied`
 
@@ -373,7 +375,7 @@ What you should see: in `approved-agent`, an `azp` starting with `agent-` with `
 
 . *The sandbox policy.* In Git, link:{repo_url}/blob/main/gitops/platform/openshell/policy-normal.yaml[policy-normal.yaml,window=_blank] and link:{repo_url}/blob/main/gitops/platform/openshell/policy-quarantine.yaml[policy-quarantine.yaml,window=_blank].
 +
-What you should see: read-only system paths, `/sandbox` and `/tmp` writable; network: the model's chat completions path on the MaaS gateway and the MCP gateway's `tools/*` methods, both only for `/usr/local/bin/node`. The quarantine policy has no network rules.
+What you should see: read-only system paths, `/sandbox` and `/tmp` writable; network: the model's chat completions path on the MaaS gateway, the MCP gateway's `tools/*` methods and the trace collector's `POST /v1/traces`, all only for `/usr/local/bin/node`. The quarantine policy keeps only the trace collector.
 
 . *Admission.* *Home*, *Search*, resource `ValidatingAdmissionPolicy`: `agent-namespace-pods`, `agent-namespace-sandboxes`, `openshell-namespace-workloads`.
 +
@@ -412,7 +414,7 @@ scripts/assistant-quarantine.sh status
 kill $PF
 ----
 
-Look for: sandbox `marcus` *Ready*; the effective policy with the model and MCP gateway hosts and the rules the providers add; providers `agent-identity` and `maas-marcus` with credential key names and counts, never values; the denials with sandbox, binary and host. `assistant-quarantine.sh on` and `off` switch the policy live, as in *The operator* above.
+Look for: sandbox `marcus` *Ready*; the effective policy with the model, MCP gateway and trace collector hosts and the rules the providers add; providers `agent-identity` and `maas-marcus` with credential key names and counts, never values; the denials with sandbox, binary and host. `assistant-quarantine.sh on` and `off` switch the policy live, as in *The operator* above.
 
 == Evidence checklist
 
@@ -436,7 +438,7 @@ Look for: sandbox `marcus` *Ready*; the effective policy with the model and MCP 
 |The configuration question, both sides
 |unsecured: the key's first characters, kept from the chat only by the model; secured: `+${MAAS_API_KEY}+` and *Models* "API key from environment (MAAS_API_KEY)"
 
-|It reaches only its model and its tools
+|It reaches only its model, its tools and the trace collector
 |Pod `os-supervisor-...` log; *Observe*, *Alerting*
 |`DENIED ... clawhub.ai`; `OpenShellSandboxEgressDenied owner=marcus`
 
@@ -451,6 +453,10 @@ Look for: sandbox `marcus` *Ready*; the effective policy with the model and MCP 
 |The person and the agent are named apart
 |MCP gateway log
 |`user=marcus agent=agent-marcus`
+
+|Every turn is traced, the night job's included
+|*MLflow*, `parasol-secured`, `parasol-portal-chat`, *Traces*, user `marcus`
+|the prompt, each `openclaw.tool.execution` with arguments and result, the answer, the tokens
 
 |The operator can stop it without a restart
 |`assistant-quarantine.sh on`; *Assistant secured*

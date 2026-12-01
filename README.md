@@ -72,8 +72,9 @@ platform's own records prove it.
    Unsecured, nothing but the model's judgement stands between the mail and `approve_payout`, a saved note becomes a
    standing fact, its real model key sits in a file it reads, and anyone with the URL acts as Marcus. Secured, it runs in an OpenShell sandbox with its own Keycloak
    identity: the mail guardrail withholds the mail and opens a fraud review, the agent ceiling leaves it no payout
-   tool, the model key never enters the sandbox, egress is limited to its model and the MCP gateway, a memory scan
-   flags the note, only Marcus signs in, and the operator quarantines it live.
+   tool, the model key never enters the sandbox, egress is limited to its model, the MCP gateway and the trace
+   collector, every turn is an MLflow trace, a memory scan flags the note, only Marcus signs in, and the operator
+   quarantines it live.
 
 **Operations**: how an operator watches agents and stops them.
 
