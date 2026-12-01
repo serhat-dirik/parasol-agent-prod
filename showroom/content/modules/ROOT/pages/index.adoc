@@ -8,14 +8,16 @@ Parasol Insurance runs a claims portal (Quarkus and React/PatternFly, Keycloak l
 
 An agent that can move money is an agent worth abusing.
 
-== One image, two portals
+== One image, two sides
 
 The same portal image runs twice on one cluster, over separate, identically seeded claims databases:
 
 * *Portal unsecured* (`portal-free`): the laptop setup lifted into a namespace. Nothing sits between the agent and its tools, and nothing between the agent and the model but an API key in a Secret.
 * *Portal secured* (`portal`): the same image behind a layered sandbox: namespace isolation, Keycloak identity on every tool call, per-identity tool authorization at an MCP gateway, content guardrails (NeMo Guardrails, applied by the gateways), Models-as-a-Service governance with per-tier token budgets, tracing, token metrics and AgenticOps checks, a kill switch in layers (one user, one agent, one tier, all of Parasol, break glass), and a signed-image supply chain with admission control.
 
-You demo the *same claim* with the *same request* on each portal. The only variable is the platform.
+Showcase 4 adds a second pair: Marcus's personal OpenClaw assistant, unmodified, runs twice from one image too. *Assistant unsecured* (`parasol-assistant-free`) is open to anyone with its URL and holds its model key; *Assistant secured* runs in an OpenShell sandbox (`parasol-assistants`) behind a Keycloak sign-in, with its own agent identity at the same MCP gateway.
+
+You demo the *same claim* with the *same request* on each side. The only variable is the platform.
 
 == The showcases
 
@@ -40,7 +42,7 @@ You demo the *same claim* with the *same request* on each portal. The only varia
 
 Unsecured, the business showcases and the third-party tool cause harm. Secured, a *different* layer stops each, and the platform consoles show why. Each showcase stands on its own: run any of them, in any order, using its *Before you start* and *Reset* steps.
 
-The business showcases follow one shape: *The business case* (who, what is at stake, the outcome without and with the platform), the *Scenario walkthrough* on the unsecured portal and then the secured one, a short *Evidence demo* and *Evidence details* for curious minds, and an *Evidence checklist* to close on. The operations and delivery showcases follow the operator's or the pipeline's own steps: run it, look, check.
+The business showcases follow one shape: *The business case* (who, what is at stake, the outcome without and with the platform), the *Scenario walkthrough* on the unsecured side and then the secured one, a short *Evidence demo* and *Evidence details* for curious minds, and an *Evidence checklist* to close on. The operations and delivery showcases follow the operator's or the pipeline's own steps: run it, look, check.
 
 [NOTE]
 .The messages to land
