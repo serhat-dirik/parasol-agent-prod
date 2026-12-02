@@ -41,6 +41,10 @@ spec:
             matchLabels: {kubernetes.io/metadata.name: openshell}
           podSelector:
             matchLabels: {app: assistant-memory-scan}
+        - namespaceSelector:   # the secured assistants' memory guard plugin, through their sandbox supervisors
+            matchLabels: {kubernetes.io/metadata.name: parasol-assistants}
+          podSelector:
+            matchLabels: {openshell.ai/boundary-role: supervisor}
         - namespaceSelector:   # the release gate as an EvalHub job (provider parasol-agent-gate)
             matchLabels: {kubernetes.io/metadata.name: parasol-eval}
           podSelector:

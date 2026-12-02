@@ -27,8 +27,10 @@
   "update": {"checkOnStart": false},
   "cron": {"enabled": true},
   "plugins": {
-    "allow": ["admin-http-rpc", "diagnostics-otel"],
-    "entries": {"admin-http-rpc": {"enabled": true}, "diagnostics-otel": {"enabled": true}}
+    "allow": ["admin-http-rpc", "diagnostics-otel", "parasol-memory-guard"],
+    "load": {"paths": ["/sandbox/.openclaw/extensions/parasol-memory-guard"]},
+    "entries": {"admin-http-rpc": {"enabled": true}, "diagnostics-otel": {"enabled": true},
+                "parasol-memory-guard": {"enabled": true}}
   },
   "diagnostics": {
     "enabled": true,

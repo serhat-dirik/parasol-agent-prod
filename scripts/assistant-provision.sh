@@ -317,6 +317,7 @@ live="$(osh policy get "$SBX" "${OS[@]}" --full -o json)"
 cur="$(jq -r '.policy.network_policies.maas.endpoints[0].rules[0].allow.path // empty' <<<"$live")"
 col="$(awk '/^  otel_collector:/ {f = 1} f && /host:/ {print $NF; exit}' "$TMP/policy-normal.yaml")"
 if [ -n "$cur" ] && { [ "$cur" != "/models-as-a-service/$MODEL/v1/chat/completions" ] ||
+                      [ -z "$(jq -r '.policy.network_policies.memory_guard // empty' <<<"$live")" ] ||
                       [ "$(jq -r '.policy.network_policies.otel_collector.endpoints[0].host // empty' <<<"$live")" != "$col" ]; }; then
   q osh policy set "$SBX" "${OS[@]}" --policy "$TMP/policy-normal.yaml" --wait; echo "sandbox $SBX: policy-normal on model $MODEL (was $cur)"
 fi
@@ -375,14 +376,20 @@ for i in $(seq 1 18); do sx test -k /sandbox && break; echo "  waiting for CronJ
 sx test -k /sandbox || { oc get jobs,pods -n "$WS" -l batch.kubernetes.io/job-name 2>&1 | tail -5; echo "sticky bit not set after 3 min"; exit 1; }
 echo "sandbox $SBX: workspace sticky bit set (CronJob workspace-sticky-$SBX keeps it)"
 
-# OpenClaw configuration and persona, uploaded when their content changed (OpenClaw rewrites openclaw.json itself, so
-# the marker holds the hash of what was uploaded)
+# OpenClaw configuration, persona and the memory guard plugin (gitops/envs/assistant-secured/memory-guard), uploaded
+# when their content changed (the marker holds the hash of what was uploaded). The plugin goes first: on a new sandbox
+# OpenClaw starts as soon as openclaw.json exists, and that file names the plugin's path.
 render "$ENVDIR/openclaw.json" > "$TMP/openclaw.json"
-cfg_rev="$(cat "$TMP/openclaw.json" "$COMMON"/persona/* | shasum -a 256 | cut -c1-16)"
+cfg_rev="$(cat "$TMP/openclaw.json" "$COMMON"/persona/* "$ENVDIR"/memory-guard/* | shasum -a 256 | cut -c1-16)"
 if [ "$(sx cat /sandbox/.openclaw/.parasol-config-rev 2>/dev/null | tr -d '\r')" = "$cfg_rev" ]; then
   echo "sandbox $SBX: configuration $cfg_rev already uploaded"
 else
   q sx mkdir -p -m 700 /sandbox/.openclaw/workspace
+  q sx sh -c 'rm -rf /sandbox/.openclaw/extensions/parasol-memory-guard && mkdir -p -m 700 /sandbox/.openclaw/extensions/parasol-memory-guard'
+  for f in "$ENVDIR"/memory-guard/*; do
+    n="$(basename "$f")"; cp "$f" "$TMP/guard-$n"
+    q osh sandbox upload "$SBX" "${OS[@]}" "$TMP/guard-$n" "/sandbox/.openclaw/extensions/parasol-memory-guard/$n"
+  done
   q osh sandbox upload "$SBX" "${OS[@]}" "$TMP/openclaw.json" /sandbox/.openclaw/openclaw.json
   # one file at a time from outside the Git tree (a file inside it uploads as a directory of that name)
   for f in "$COMMON"/persona/*; do
@@ -390,7 +397,7 @@ else
     q osh sandbox upload "$SBX" "${OS[@]}" "$TMP/$n" "/sandbox/.openclaw/workspace/$n"
   done
   q sx sh -c "chmod 600 /sandbox/.openclaw/openclaw.json && echo $cfg_rev > /sandbox/.openclaw/.parasol-config-rev"
-  echo "sandbox $SBX: configuration $cfg_rev uploaded (openclaw.json, persona $(cd "$COMMON/persona" && echo *))"
+  echo "sandbox $SBX: configuration $cfg_rev uploaded (openclaw.json, persona $(cd "$COMMON/persona" && echo *), memory guard)"
 fi
 
 # Parasol skill catalog: pushed through the gateway, never pulled by the sandbox; replaced as a whole

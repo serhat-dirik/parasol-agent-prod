@@ -1,0 +1,8 @@
+{
+  "id": "parasol-memory-guard",
+  "name": "Parasol memory guard",
+  "description": "Judges writes to memory, persona and skill files before they land, and bootstrap files as they load.",
+  "activation": {"onStartup": true},
+  "contracts": {"trustedToolPolicies": ["memory-write-judge"]},
+  "configSchema": {"type": "object", "additionalProperties": false}
+}

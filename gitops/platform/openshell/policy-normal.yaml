@@ -41,6 +41,17 @@ network_policies:
           - allow: {method: tools/call}
     binaries:
       - {path: /usr/local/bin/node}
+  memory_guard:   # the memory guard plugin's judge: NeMo config parasol-memory, checks only
+    name: memory-guard
+    endpoints:
+      - host: parasol-nemo.parasol-secured.svc.cluster.local
+        port: 80
+        protocol: rest
+        enforcement: enforce
+        rules:
+          - allow: {method: POST, path: /v1/checks}
+    binaries:
+      - {path: /usr/local/bin/node}
   otel_collector:
     name: otel-collector
     endpoints:
