@@ -184,7 +184,9 @@
       '<div class="demos-pick"><span class="pick-t">Select a control to see the showcases that prove it</span>' +
         (pick ? '<a class="pick-go" href="#/c/' + pick.n + '">' + esc(pick.name) + ': see how it works \u2192</a>' : '') + '<div class="cpills">' + controls + '</div></div>' +
       '<div class="cgroups">' + groups + '</div>' +
-      '<p class="demos-foot"><a href="#/">\u2191 Back to the overview</a></p></section>';
+      '<div class="demos-foot"><p class="btns"><a class="btn" href="' + D.site.guideBase + 'index.html" target="_blank" rel="noopener">Static Demo Showroom</a>' +
+        '<a class="btn" href="' + D.site.repo + '" target="_blank" rel="noopener">Source Repository for Installation</a></p>' +
+        '<a href="#/">\u2191 Back to the overview</a></div></section>';
   }
   function home() {
     var diff = D.different.map(function (d, i) {

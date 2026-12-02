@@ -504,7 +504,8 @@ a.tag:hover { background: #cfe7ff; }
 a.card:hover { border-color: var(--ink); }
 .card.is-hot { border-color: #0066cc; background: #eaf5ff; box-shadow: inset 0 4px 0 #0066cc; }
 .card.is-dim { opacity: .34; }
-.demos-foot { font-size: 14px; text-align: right; }
+.demos-foot { font-size: 14px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.demos-foot .btns { margin: 0; }
 
 /* a control: head, platform view, demo view */
 .cap-head { display: flex; gap: 20px; align-items: center; }
