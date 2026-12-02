@@ -108,6 +108,20 @@ else
   kc -X PUT "$API/clients/$u" -d "$DEMO_CLI" -o /dev/null -w "client parasol-demo-cli update http=%{http_code}\n"
 fi
 
+# --- sign-in to Marcus's unsecured assistant (parasol-assistant-free, oauth2-proxy sidecar): public, PKCE S256, one
+# exact redirect URI. Like assistant-ui-<owner> (scripts/assistant-provision.sh) not mirrored in realm-import.yaml.
+FREE_UI="$(jq -nc --arg r "https://assistant-marcus-free.$DOMAIN/oauth2/callback" '{clientId:"assistant-ui-marcus-free",
+  name:"Sign-in to the unsecured personal assistant of marcus", enabled:true, protocol:"openid-connect",
+  publicClient:true, standardFlowEnabled:true, implicitFlowEnabled:false, directAccessGrantsEnabled:false,
+  serviceAccountsEnabled:false, frontchannelLogout:false, redirectUris:[$r], webOrigins:[],
+  attributes:{"pkce.code.challenge.method":"S256", "oauth2.device.authorization.grant.enabled":"false"}}')"
+u="$(cuuid assistant-ui-marcus-free)"
+if [ -z "$u" ]; then
+  kc -X POST "$API/clients" -d "$FREE_UI" -o /dev/null -w "client assistant-ui-marcus-free create http=%{http_code}\n"
+else
+  kc -X PUT "$API/clients/$u" -d "$FREE_UI" -o /dev/null -w "client assistant-ui-marcus-free update http=%{http_code}\n"
+fi
+
 # --- two-stage approval (claims-db approve_claim / release_payment): the roles, and which group holds them ---
 # adjusters approve claims; claims-managers approve and release payments; nobody keeps approve_payout (the one-step
 # payout, refused by claims-db in secured anyway).

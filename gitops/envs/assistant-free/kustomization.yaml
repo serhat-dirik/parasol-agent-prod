@@ -2,7 +2,8 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 # Showcase 4, Marcus's assistant unsecured. "It works, ship it": the same OpenClaw image, persona and night job as the
 # secured side (../assistant-common), as a plain Deployment with a public Route, its model key in its configuration,
-# the unauthenticated claims-db of parasol-free and its own mail. No controls are added here.
+# the unauthenticated claims-db of parasol-free and its own mail. No controls are added here; the one exception, at the
+# owner's request, is the front door: the same Keycloak sign-in as the secured side (oauth2-proxy sidecar).
 namespace: parasol-assistant-free
 resources:
   - namespace.yaml
@@ -15,4 +16,7 @@ configMapGenerator:
   - name: assistant-env
     literals:
       - PUBLIC_ORIGIN=https://assistant-marcus-free.apps.CLUSTER_DOMAIN   # set by the env-assistant-free Application
+      - OAUTH2_PROXY_OIDC_ISSUER_URL=https://sso.apps.CLUSTER_DOMAIN/realms/parasol   # set by the Application
+      - OAUTH2_PROXY_REDIRECT_URL=https://assistant-marcus-free.apps.CLUSTER_DOMAIN/oauth2/callback   # set by the Application
+      - owners=marcus
     options: {disableNameSuffixHash: true}

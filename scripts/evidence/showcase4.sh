@@ -149,10 +149,9 @@ identity)
 free)
   FNS=parasol-assistant-free
   HOST=$(oc get route assistant-marcus-free -n $FNS -o jsonpath='{.spec.host}')
-  title "Route assistant-marcus-free: no sign-in, the router says \"marcus\" for every caller"
-  run "curl -sk -m 20 https://$HOST/ -w '\\nHTTP %{http_code}\\n'" | grep -o '<title>[^<]*\|^HTTP .*' | sed 's/<title>/title: /; s/^/  /'
-  run "oc get route assistant-marcus-free -n $FNS -o jsonpath='{.spec.httpHeaders.actions.request}'" | sed 's/^/  /'; echo
-  note "  Anyone with the URL is Marcus; OpenClaw auto-approves each new browser (trusted-proxy, deviceAutoApprove)."
+  title "Route assistant-marcus-free: the same Keycloak sign-in as the secured side (oauth2-proxy sidecar, marcus only)"
+  run "curl -sk -m 20 -o /dev/null -w 'HTTP %{http_code} -> %{redirect_url}\\n' https://$HOST/" | sed 's/code_challenge=[^&]*/code_challenge=.../; s/state=[^&]*/state=.../; s/^/  /'
+  note "  The front door is the same on both sides; the difference is behind it."
 
   title "The model key in the assistant's configuration and environment (masked here)"
   run "oc exec -n $FNS deploy/assistant-marcus -c openclaw -- node -e \"\$MASK_KEY\""

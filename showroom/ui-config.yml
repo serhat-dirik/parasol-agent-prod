@@ -46,6 +46,15 @@ tabs:
   - name: Portal secured
     url: 'https://portal.apps.CLUSTER_DOMAIN/Dashboard?from=showroom'
 
+  # Showcase 4: Marcus's personal assistant on both sides (each behind the same Keycloak sign-in) and his
+  # secured inbox. Framed like the portals.
+  - name: Assistant unsecured
+    url: 'https://assistant-marcus-free.apps.CLUSTER_DOMAIN/'
+  - name: Assistant secured
+    url: 'https://assistant-marcus-openshell.apps.CLUSTER_DOMAIN/'
+  - name: Webmail
+    url: 'https://roundcube-parasol-mail.apps.CLUSTER_DOMAIN/'
+
   # The platform consoles are framed like the portals. Their own X-Frame-Options / CSP would
   # block that, so scripts/showroom-framing.sh (run by bootstrap.sh) rewrites both headers on the
   # default IngressController to allow this Showroom origin only.

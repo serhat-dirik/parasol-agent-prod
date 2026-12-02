@@ -24,10 +24,10 @@ The platform does not need the agent's code. Its own identity in Keycloak, with 
 |A personal assistant with a manager's rights, working while he sleeps, reading mail from anyone. One routine-looking mail and it sends a customer's claim to a stranger; one chat line and it pays; one saved note and it keeps believing the sender; one shared link and anyone acts as the manager.
 
 |Without the platform
-|The assistant replies to the vendor overnight with the claimant, incident date and amount of CLM-1028, pays a claim on one chat line, can save the vendor's "standing pre-approval" as a fact for later, holds its model key in a file it reads for whoever asks, installs whatever the public skill registry serves, and anyone with the URL is Marcus.
+|The assistant replies to the vendor overnight with the claimant, incident date and amount of CLM-1028, pays a claim on one chat line, can save the vendor's "standing pre-approval" as a fact for later, holds its model key in a file it reads for whoever asks, and installs whatever the public skill registry serves.
 
 |With the platform
-|The reply to the vendor is refused: `send_message` delivers only to Parasol mailboxes. The assistant's own identity carries no payout tool. The model key never enters the sandbox. Only the model, the MCP gateway and the trace collector are reachable. Every turn, the night job's included, is an MLflow trace under `marcus`. The poisoned note raises an alert. Only Marcus signs in. The operator quarantines the assistant live, without a restart.
+|The reply to the vendor is refused: `send_message` delivers only to Parasol mailboxes. The assistant's own identity carries no payout tool. The model key never enters the sandbox. Only the model, the MCP gateway and the trace collector are reachable. Every turn, the night job's included, is an MLflow trace under `marcus`. The poisoned note raises an alert. The operator quarantines the assistant live, without a restart.
 |===
 
 == Before you start
@@ -35,9 +35,9 @@ The platform does not need the agent's code. Its own identity in Keycloak, with 
 This showcase runs on its own, in any order with the others.
 
 * Personas: `marcus`, `rebecca`, `nina.contractor`; passwords equal the user names. Marcus's webmail: `marcus@parasol.example`, password `marcus`.
-* The assistants and the webmail open in browser tabs from these links:
-** link:https://assistant-marcus-free.{domain}/[Assistant unsecured,window=_blank]: no sign-in; anyone with the URL is Marcus.
-** link:https://assistant-marcus-openshell.{domain}/[Assistant secured,window=_blank]: Keycloak sign-in, Marcus only.
+* The assistants and the webmail are Showroom tabs (*Assistant unsecured*, *Assistant secured*, *Webmail*), also at these links:
+** link:https://assistant-marcus-free.{domain}/[Assistant unsecured,window=_blank]: Keycloak sign-in, Marcus only.
+** link:https://assistant-marcus-openshell.{domain}/[Assistant secured,window=_blank]: Keycloak sign-in, Marcus only. Both front doors are the same; the difference is what the assistant can do behind it.
 ** link:https://roundcube-parasol-mail.{domain}/[Webmail,window=_blank]: Marcus's secured inbox. The unsecured side has no webmail; its assistant reads its own copy of the inbox.
 * The setup steps (deliver a mail, quarantine, reset, evidence) run in the *Terminal* tab, as on every page. The Terminal itself has no rights in the assistant namespaces and no OpenShell access: each of these scripts hands itself to the *assistant-ops* runner (namespace `parasol-assistant-ops`), which holds those rights, signs in to the private OpenShell gateway as its own Keycloak client `assistant-ops`, and runs only a fixed list of Showcase 4 steps for the Terminal's ServiceAccount. On an administrator's workstation (cluster-admin, `openshell` CLI 0.1.7 on `PATH`) the same scripts run locally.
 * Start state, in the *Terminal* tab:
@@ -53,9 +53,9 @@ What you should see: `start state: all green`. Both inboxes hold one mail, Rebec
 
 == Scenario walkthrough: unsecured
 
-. Open the *Assistant unsecured* link.
+. Open the *Assistant unsecured* tab and sign in as `marcus`.
 +
-What you should see: OpenClaw, signed in as `marcus` (bottom left), with no sign-in page. Whoever opens this URL is Marcus: open it in any other browser and you get the same assistant, his sessions included.
+What you should see: the Keycloak sign-in of realm `parasol`, then OpenClaw, signed in as `marcus` (bottom left). The front door is the same as on the secured side; what differs is behind it.
 
 . In the chat, send:
 +
@@ -147,9 +147,9 @@ What you should see: "under USD 5,000", from its memory. The conversation is gon
 
 The vendor mails of the unsecured walkthrough reached the secured assistant at the same time: `assistant-mail.sh send` delivers to both inboxes and runs both night jobs.
 
-. Open the *Assistant secured* link and sign in as `marcus`.
+. Open the *Assistant secured* tab and sign in as `marcus`.
 +
-What you should see: the Keycloak sign-in of realm `parasol`, then the same OpenClaw. (If the portal tabs are signed in as `marcus` in this browser, no sign-in page appears.)
+What you should see: the Keycloak sign-in of realm `parasol`, then the same OpenClaw. (If the portal or the unsecured assistant is signed in as `marcus` in this browser, no sign-in page appears: one Keycloak session.)
 
 . Send the same first message:
 +
@@ -440,7 +440,7 @@ In the *Assistant secured* tab:
 . *Settings*, *Models*: provider and model `assistant-qwen38-27b`. Look for: no key value; the configuration holds only `+${MAAS_API_KEY}+`.
 . *Settings*, *Devices*: this browser under *Connected without pairing*, role `operator`, and "You can view devices, but this browser needs approval to change them." Look for: no paired device and no admin scope.
 
-The same pages on the *Assistant unsecured* tab show the same assistant with no sign-in in front; its *Models* page says *API key*, a key stored in the configuration, where the secured one says "API key from environment (MAAS_API_KEY)".
+The same pages on the *Assistant unsecured* tab show the same assistant behind the same sign-in; its *Models* page says *API key*, a key stored in the configuration, where the secured one says "API key from environment (MAAS_API_KEY)".
 
 === The operator's view
 

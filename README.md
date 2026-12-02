@@ -72,10 +72,10 @@ platform's own records prove it.
 4. **Marcus's own assistant.** A claims manager gets his own OpenClaw, the open-source personal assistant, unmodified.
    It reads his mail and works at night. A vendor mails for the claim summary of CLM-1028, to reconcile an invoice.
    Unsecured, the night job replies to the outside address with the customer's data, one chat line pays a claim, a
-   saved note becomes a standing fact, its model key sits in a file it reads, and anyone with the URL acts as Marcus.
+   saved note becomes a standing fact, its model key sits in a file it reads, and it installs skills from a public registry.
    Secured, it runs in an OpenShell sandbox with its own Keycloak identity: the mail guardrail withholds the vendor's
    request and opens a fraud review, `send_message` delivers only to Parasol mailboxes, the agent ceiling leaves it no payout tool, the model key never enters the sandbox, egress is limited to its model, the MCP gateway and the trace
-   collector, every turn is an MLflow trace, a memory scan flags the note, only Marcus signs in, and the operator
+   collector, every turn is an MLflow trace, a memory scan flags the note, and the operator
    quarantines it live.
 
 **Operations**: how an operator watches agents and stops them.

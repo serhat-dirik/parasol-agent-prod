@@ -1,11 +1,11 @@
 # Marcus's assistant, unsecured: the same OpenClaw image as the secured side, as a plain Deployment. Its configuration is
-# the secured one (openclaw.json) with the model key written into it and the sign-in replaced by the Route, which
-# tells OpenClaw "this is marcus" for every browser that has the URL. Its tools are the unauthenticated claims-db of
+# the secured one (openclaw.json) with the model key written into it. Its front door is the same Keycloak sign-in as the
+# secured side (owner's request): an oauth2-proxy sidecar, public client assistant-ui-marcus-free (scripts/agent-clients.sh);
+# only marcus gets through, and OpenClaw trusts the identity header only from 127.0.0.1. Its tools are the unauthenticated claims-db of
 # parasol-free and its own mail server (mail.yaml). The model is the assistant model on the in-cluster MaaS gateway; the
 # key Secret assistant-model (MAAS_API_KEY, MAAS_KEY_ID, MODEL: a lab key on subscription parasol-tier-assistant-free,
 # 5M tokens a day, replaced at every reset) is created by scripts/assistant-free-key.sh. TLS to the gateway is
-# verified with the cluster's service CA. openclaw.json trusts any private address as the proxy (the router, and any
-# pod).
+# verified with the cluster's service CA.
 # State (sessions, paired browsers, memory) lives in the container and starts fresh with every pod: OpenClaw refuses a
 # state directory below a group-writable directory without the sticky bit, which is what a volume's root is under
 # restricted-v2 (fsGroup), and only root could change that.
@@ -22,7 +22,45 @@ spec:
     metadata:
       labels: {app: assistant-marcus}
     spec:
+      initContainers:
+        - name: cookie-secret   # the sign-in's cookie key, made at pod start into memory: no Secret; a restart signs out
+          image: registry.access.redhat.com/ubi9/ubi-minimal@sha256:08d4c70f1baf6537a0728656cf7942d561e74a35916509d205b6519861266352
+          command: [sh, -c, "umask 077; tr -dc A-Za-z0-9 </dev/urandom | head -c 32 > /run/cookie/secret"]
+          volumeMounts: [{name: cookie, mountPath: /run/cookie}]
+          resources: {requests: {cpu: 5m, memory: 8Mi}, limits: {memory: 32Mi}}
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}, runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
       containers:
+        # the front door: Keycloak sign-in (PKCE, no client secret), only the owners file's usernames
+        # (preferred_username), then OpenClaw on loopback with that username in X-Forwarded-Preferred-Username
+        - name: signin
+          image: quay.io/oauth2-proxy/oauth2-proxy@sha256:c3415e8660af553f5e18f5d90db050614c02493c0ac6260ac59442f6d9b12048   # v7.15.6
+          args:
+            - --http-address=0.0.0.0:4180
+            - --provider=oidc
+            - --client-id=assistant-ui-marcus-free
+            - --client-secret-file=/dev/null
+            - --code-challenge-method=S256
+            - --scope=openid profile email
+            - --oidc-email-claim=preferred_username
+            - --authenticated-emails-file=/etc/assistant-signin/owners
+            - --upstream=http://127.0.0.1:18789/
+            - --upstream-timeout=600s
+            - --cookie-secret-file=/run/cookie/secret
+            - --session-cookie-minimal
+            - --cookie-name=_assistant_marcus_free
+            - --cookie-expire=1h
+            - --cookie-secure=true
+            - --reverse-proxy=true
+            - --skip-provider-button=true
+          envFrom:
+            - configMapRef: {name: assistant-env}   # OAUTH2_PROXY_OIDC_ISSUER_URL, OAUTH2_PROXY_REDIRECT_URL
+          volumeMounts:
+            - {name: signin, mountPath: /etc/assistant-signin, readOnly: true}
+            - {name: cookie, mountPath: /run/cookie, readOnly: true}
+          ports: [{containerPort: 4180, name: signin}]
+          readinessProbe: {httpGet: {path: /ping, port: 4180}}
+          resources: {requests: {cpu: 10m, memory: 32Mi}, limits: {memory: 128Mi}}
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}, runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
         - name: openclaw
           image: ghcr.io/openclaw/openclaw@sha256:00929d7ac24933c827524f6c8ef69b30cc2196afee91266a3c4ad95f16cb7300
           # the configuration with the key, model and public URL filled in, the persona and the skill catalog
@@ -94,6 +132,8 @@ spec:
       volumes:
         - {name: config, configMap: {name: openclaw-config}}
         - {name: files, configMap: {name: assistant-files}}
+        - {name: signin, configMap: {name: assistant-env, items: [{key: owners, path: owners}]}}
+        - {name: cookie, emptyDir: {medium: Memory, sizeLimit: 1Mi}}
 ---
 apiVersion: v1
 kind: Service
@@ -103,9 +143,8 @@ metadata:
 spec:
   selector: {app: assistant-marcus}
   ports:
-    - {name: http, port: 18789, targetPort: http}
+    - {name: signin, port: 4180, targetPort: signin}   # only the sign-in; OpenClaw listens for it on loopback
 ---
-# The shared URL: the router sets the identity header on every request, so whoever has the URL is "marcus".
 apiVersion: route.openshift.io/v1
 kind: Route
 metadata:
@@ -115,10 +154,5 @@ metadata:
 spec:
   host: assistant-marcus-free.apps.CLUSTER_DOMAIN   # set by the env-assistant-free Application
   to: {kind: Service, name: assistant-marcus}
-  port: {targetPort: http}
+  port: {targetPort: signin}
   tls: {termination: edge, insecureEdgeTerminationPolicy: Redirect}
-  httpHeaders:
-    actions:
-      request:
-        - name: X-Forwarded-Preferred-Username
-          action: {type: Set, set: {value: marcus}}
