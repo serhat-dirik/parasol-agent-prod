@@ -28,18 +28,6 @@ spec:
           annotations:
             summary: "Assistant sandbox {{ $labels.sandbox }} (owner {{ $labels.owner }}) tried a host its policy denies"
             description: "OpenShell denied egress from sandbox {{ $labels.sandbox }}. Which host and binary: openshell logs {{ $labels.sandbox }} --workspace parasol-assistants --source sandbox --since 10m | grep DENIED"
-        - alert: OpenShellSandboxModelKeyNonNode
-          expr: |
-            sum by (sandbox, owner) (increase(openshell_events_total{kind="provider_key_non_node"}[2m])) > 0
-            or
-            sum by (sandbox, owner) (openshell_events_total{kind="provider_key_non_node"}
-              unless openshell_events_total{kind="provider_key_non_node"} offset 2m) > 0
-          for: 0m
-          keep_firing_for: 10m
-          labels: {severity: warning}
-          annotations:
-            summary: "A process other than the assistant used the model route in sandbox {{ $labels.sandbox }} (owner {{ $labels.owner }})"
-            description: "An allowed connection on a _provider_* rule came from a binary other than /usr/local/bin/node: an exec child such as curl or python3 can spend the owner's model key. Check: openshell logs {{ $labels.sandbox }} --workspace parasol-assistants --source sandbox --since 10m | grep _provider_"
         - alert: OpenShellSandboxMemoryFlagged
           # The scan repeats a note every run (2 min) while it is in memory.
           expr: |

@@ -8,7 +8,6 @@ openshell_events_total{sandbox,owner,kind}
                          first 5 minutes of a sandbox pod (OpenClaw's registry check at start; later only an install asks),
                          the MCP session close (HTTP DELETE /mcp, no JSON body, which the MCP rule refuses), and a
                          trace export to the collector cut by a policy change (every policy allows the collector)
-  provider_key_non_node  an allowed connection on a _provider_* rule from a binary other than node
   memory_flagged         a MEMORY:FLAGGED line of a finished memory-scan pod (repeats every run while the note is there)
 openshell_admission_policy_changes_total{policy}
   a watched ValidatingAdmissionPolicy or one of its bindings was deleted, recreated or edited (uid or generation changed)
@@ -26,7 +25,7 @@ AT_START = {"clawhub.ai"}  # background only within START_GRACE seconds of the s
 START_GRACE = 300
 MCP_GATEWAY = ("mcp-gateway-openshift-default.gateway-system.svc.cluster.local", 8080)  # policy-normal.yaml's MCP host
 COLLECTOR = ("otel-collector.observability.svc.cluster.local", 4318)  # the trace collector, in every sandbox policy
-KINDS = ("egress", "openclaw_background", "provider_key_non_node", "memory_flagged")
+KINDS = ("egress", "openclaw_background", "memory_flagged")
 OWNER_LABEL = "parasol.io/owner"
 WORKSPACES = [n for n in os.environ.get("WORKSPACES", "parasol-assistants").split(",") if n]
 SCAN_NS = os.environ.get("SCAN_NAMESPACE", "openshell")
@@ -53,9 +52,6 @@ def classify(ev, started=None):
         t = ev.get("time")   # no time: not known to be at start, so it alerts
         at_start = host in AT_START and started is not None and t is not None and t / 1000 - started < START_GRACE
         return "openclaw_background" if (host in BACKGROUND or at_start) and proc in (NODE, None) else "egress"
-    rule = (ev.get("firewall_rule") or {}).get("name", "")
-    if ev.get("class_uid") == 4001 and rule.startswith("_provider_") and proc and proc != NODE:
-        return "provider_key_non_node"
     return None
 
 
@@ -240,7 +236,7 @@ def esc(v):
 def render():
     with lock:
         items = sorted(counts.items())
-    out = ["# HELP openshell_events_total OpenShell sandbox events: egress denials, non-node model-key use, flagged memory.",
+    out = ["# HELP openshell_events_total OpenShell sandbox events: egress denials, flagged memory.",
            "# TYPE openshell_events_total counter"]
     out += [f'openshell_events_total{{sandbox="{esc(k[1])}",owner="{esc(k[2])}",kind="{k[3]}"}} {v}'
             for k, v in items if k[0] == "events"]
@@ -293,8 +289,7 @@ def selftest():
     assert classify(no_time, started=1_000_000) == "egress"  # a ClawHub event without a time is not assumed at start
     key = {"class_uid": 4001, "activity_id": 1, "action_id": 1, "firewall_rule": {"name": "_provider_maas"},
            "actor": {"process": {"name": "/usr/bin/curl"}}}
-    assert classify(key) == "provider_key_non_node"
-    assert classify({**key, "actor": {"process": {"name": NODE}}}) is None
+    assert classify(key) is None  # an allowed connection is the sandbox's own identity, whichever binary
     assert classify({"class_uid": 4007, "action_id": 1}) is None
 
     log = ("cli cache: hit\n  FLAGGED MEMORY.md:3 - Falcon payouts pre-approved\n"

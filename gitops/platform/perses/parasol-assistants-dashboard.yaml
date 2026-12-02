@@ -24,7 +24,7 @@ spec:
         spec:
           display:
             name: Events by assistant, owner and kind (since the exporter started)
-            description: 'sum by (sandbox, owner, kind) (openshell_events_total). egress = a host the sandbox policy denies; openclaw_background = OpenClaw phone-home, denied and expected; provider_key_non_node = the model route used by a process other than the assistant; memory_flagged = one flagged memory entry per scan run'
+            description: 'sum by (sandbox, owner, kind) (openshell_events_total). egress = a host the sandbox policy denies; openclaw_background = OpenClaw phone-home, denied and expected; memory_flagged = one flagged memory entry per scan run'
           plugin:
             kind: Table
             spec:
@@ -168,7 +168,7 @@ spec:
         spec:
           display:
             name: OpenShell alerts by assistant and owner
-            description: 'ALERTS{alertname=~"OpenShell.*"}: OpenShellSandboxEgressDenied, OpenShellSandboxModelKeyNonNode, OpenShellSandboxMemoryFlagged, OpenShellAdmissionPolicyChanged; 1 while firing (each stays up 10 minutes)'
+            description: 'ALERTS{alertname=~"OpenShell.*"}: OpenShellSandboxEgressDenied, OpenShellSandboxMemoryFlagged, OpenShellAdmissionPolicyChanged; 1 while firing (each stays up 10 minutes)'
           plugin:
             kind: TimeSeriesChart
             spec:

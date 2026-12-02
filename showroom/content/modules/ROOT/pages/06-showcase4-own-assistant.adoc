@@ -246,7 +246,7 @@ What you should see: `OpenShellSandboxEgressDenied` with `owner=marcus`, `sandbo
 image::s4-alert-egress-denied.png["Console, Observe > Alerting, OpenShellSandboxEgressDenied details: Warning, Firing, the summary Assistant sandbox marcus (owner marcus) tried a host its policy denies, the openshell logs command to see host and binary, and the labels owner=marcus, sandbox=marcus"]
 + OpenClaw's own background calls are denied too but raise no alert: the avatar lookup at `www.gravatar.com` while the Control UI is open, its registry check at `clawhub.ai` in the first 5 minutes after a start, and the close of an MCP session; the dashboard counts them as `openclaw_background`. `OpenShellSandboxMemoryFlagged` fires from the note. Then *Observe*, *Dashboards (Perses)*, project `parasol-secured`, *Parasol Personal Assistants*: the events by assistant, owner and kind, and the flagged memory entries per scan.
 +
-image::s4-dashboard-assistants.png["Console, Dashboards (Perses), project parasol-secured, Parasol Personal Assistants: OpenShell alerts by assistant and owner (egress denied, memory flagged, model key from another binary), the events table by assistant, owner and kind, and the events per 5 minutes"]
+image::s4-dashboard-assistants.png["Console, Dashboards (Perses), project parasol-secured, Parasol Personal Assistants: OpenShell alerts by assistant and owner (egress denied, memory flagged), the events table by assistant, owner and kind, and the events per 5 minutes"]
 
 . *The evidence.* Project `parasol-assistants`, *Workloads*, *Pods*, `os-supervisor-...` (the sandbox's supervisor, next to pod `marcus`), *Logs*, filter `clawhub`.
 +
@@ -420,7 +420,7 @@ image::s4-authpolicy-approved-agent.png["Console, project gateway-system, AuthPo
 
 . *The sandbox policy.* In Git, link:{repo_url}/blob/main/gitops/platform/openshell/policy-normal.yaml[policy-normal.yaml,window=_blank] and link:{repo_url}/blob/main/gitops/platform/openshell/policy-quarantine.yaml[policy-quarantine.yaml,window=_blank].
 +
-What you should see: read-only system paths, `/sandbox` and `/tmp` writable; network: the model's chat completions path on the MaaS gateway, the MCP gateway's `tools/*` methods and the trace collector's `POST /v1/traces`, all only for `/usr/local/bin/node`. The providers add their own rules for the model and the MCP gateway (`_provider_maas_marcus`, `_provider_agent_identity`), and those admit any binary in the sandbox: a `curl` the model runs there reaches the same tools with the same identity and the same gateway checks, and `OpenShellSandboxModelKeyNonNode` fires for it. The quarantine policy keeps only the trace collector.
+What you should see: read-only system paths, `/sandbox` and `/tmp` writable; network: the model's chat completions path on the MaaS gateway, the MCP gateway's `tools/*` methods and the trace collector's `POST /v1/traces`, all only for `/usr/local/bin/node`. The providers add their own rules for the model and the MCP gateway (`_provider_maas_marcus`, `_provider_agent_identity`): the sandbox's proxy adds the credentials at the sandbox boundary, so every call from the sandbox, whichever process makes it, carries this assistant's identity and meets the same gateway checks; no process in it can present another agent's identity. The quarantine policy keeps only the trace collector.
 
 . *Admission.* *Home*, *Search*, resource `ValidatingAdmissionPolicy`: `agent-namespace-pods`, `agent-namespace-sandboxes`, `openshell-namespace-workloads`.
 +

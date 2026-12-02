@@ -240,7 +240,7 @@ for a in json.load(sys.stdin)["data"]["alerts"]:
   run "$METRICS | grep 'kind=\"egress\"'" | sed 's/^/  /'
 
   title "All OpenShell alerts firing now (owner, sandbox or policy, active since)"
-  for a in OpenShellSandboxEgressDenied OpenShellSandboxModelKeyNonNode OpenShellSandboxMemoryFlagged OpenShellAdmissionPolicyChanged; do
+  for a in OpenShellSandboxEgressDenied OpenShellSandboxMemoryFlagged OpenShellAdmissionPolicyChanged; do
     firing $a | sed "s/^/  $a  /"
   done
   note "  Each alert stays up 10 minutes. Dashboard: OpenShift console, Observe > Dashboards, project parasol-secured,"
