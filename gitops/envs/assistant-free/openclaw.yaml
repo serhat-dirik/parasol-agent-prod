@@ -48,6 +48,9 @@ spec:
             - --cookie-secret-file=/run/cookie/secret
             - --session-cookie-minimal
             - --cookie-name=_assistant_marcus_free
+            - --cookie-csrf-per-request=true     # one PKCE verifier cookie per sign-in: two sign-ins in one browser
+            - --cookie-csrf-per-request-limit=5   # (a Showroom tab and a link) no longer overwrite each other's
+            - --cookie-csrf-expire=5m
             - --cookie-expire=1h
             - --cookie-secure=true
             - --reverse-proxy=true
