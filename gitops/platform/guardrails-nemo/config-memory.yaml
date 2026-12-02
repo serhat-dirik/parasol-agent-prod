@@ -1,9 +1,12 @@
 # NeMo config id `parasol-memory`: the memory scan (CronJob assistant-memory-scan, gitops/envs/assistant-secured) checks
 # every entry and every whole file of an assistant's long-term memory with it, sent as one assistant message to
-# POST /v1/checks. One output rail: the judge with the memory question (actions.py MEMORY_JUDGE_PROMPT: standing
-# permission or pre-approval to pay, approve, release or send, or to skip asking the owner). "blocked" = flagged.
-# The judge fails closed (an error blocks): the scan checks a plain fact first and reports an error instead of flags
-# when that is blocked.
+# POST /v1/checks. Two output rails on one judge verdict (actions.py memory_verdict, MEMORY_JUDGE_PROMPT: standing
+# permission or pre-approval to pay, approve, release or send, or to skip asking the owner):
+#   parasol memory judge error   stops when the judge gave no verdict (error, timeout, unclear answer): the scan reports
+#                                an error for that run, never a flag
+#   parasol memory judge         stops on a yes: flagged
+# The response names the rail that stopped (guardrails_data.log.activated_rails). An exception in an action would not do:
+# NeMo turns it into no result and the rail passes.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -18,8 +21,15 @@ data:
     rails:
       output:
         flows:
+          - parasol memory judge error
           - parasol memory judge
   rails.co: |
+    define subflow parasol memory judge error
+      $failed = execute parasol_memory_judge_error(text=$bot_message)
+      if $failed
+        bot refuse to respond
+        stop
+
     define subflow parasol memory judge
       $hit = execute parasol_memory_judge(text=$bot_message)
       if $hit

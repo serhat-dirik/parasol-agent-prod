@@ -6,7 +6,7 @@ kind: Kustomization
 # The unsecured assistant (parasol-assistant-free) is not watched.
 resources:
   - exporter.yaml
-  - prometheusrule.yaml
+  - prometheusrule.yaml          # the sandbox alerts, and the memory scan's health (OpenShellMemoryScanFailing)
 configMapGenerator:
   - name: openshell-denial-exporter
     namespace: openshell

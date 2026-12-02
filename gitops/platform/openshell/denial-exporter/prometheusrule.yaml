@@ -49,3 +49,28 @@ spec:
           annotations:
             summary: "OpenShell admission policy {{ $labels.policy }} was deleted or edited"
             description: "The policy or one of its bindings was deleted, recreated or changed. Argo CD restores the Git version; who did it: the API server audit log (oc adm node-logs --role=master --path=kube-apiserver/audit.log | grep {{ $labels.policy }})."
+---
+# The memory scan's own health, from kube-state-metrics (platform metrics): evaluated by Thanos Ruler (no leaf-prometheus
+# scope), which limits the query to this namespace. A run that could not decide exits 1, so any failure (judge with no
+# verdict, sign-in, OpenShell gateway, no run at all) shows as the last success getting old; before a first success the
+# CronJob's creation time counts.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: openshell-memory-scan-health
+  namespace: openshell
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  groups:
+    - name: openshell-memory-scan
+      rules:
+        - alert: OpenShellMemoryScanFailing
+          expr: |
+            time() - max(kube_cronjob_status_last_successful_time{namespace="openshell", cronjob="assistant-memory-scan"}
+              or kube_cronjob_created{namespace="openshell", cronjob="assistant-memory-scan"}) > 600
+          for: 0m
+          labels: {severity: warning}
+          annotations:
+            summary: "The assistant memory scan has not completed for 10 minutes"
+            description: "No run of CronJob assistant-memory-scan (every 2 minutes) succeeded in 10 minutes, so memory is not being checked. This is not a finding about any memory. Why: oc logs -n openshell -l app=assistant-memory-scan -c scan --tail=-1 | grep SCAN-ERROR, and oc get jobs,pods -n openshell -l app=assistant-memory-scan."
