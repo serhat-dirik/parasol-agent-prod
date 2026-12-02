@@ -303,7 +303,7 @@ elif [ -n "$(state)" ]; then
 else
   osh sandbox create "${OS[@]}" --name "$SBX" --from "$IMAGE" --policy "$TMP/policy-normal.yaml" \
     --provider agent-identity --provider "maas-$OWNER" --no-auto-providers --cpu 1 --memory 4Gi \
-    --env TMPDIR=/tmp --label "parasol.io/owner=$OWNER" --restart-policy on-failure --no-tty --detach --no-credential-warnings -- \
+    --env TMPDIR=/tmp --env OPENCLAW_CONFIG_READONLY=1 --label "parasol.io/owner=$OWNER" --restart-policy on-failure --no-tty --detach --no-credential-warnings -- \
     sh -c 'until [ -k /sandbox ] && [ -f /sandbox/.openclaw/openclaw.json ]; do sleep 2; done; exec node /app/docker-entrypoint.mjs node /app/openclaw.mjs gateway' \
     > "$TMP/create.out" 2>&1 || { cat "$TMP/create.out"; echo "sandbox $SBX not created"; exit 1; }
   grep -m1 -i created "$TMP/create.out" || cat "$TMP/create.out"

@@ -15,10 +15,15 @@
     },
     "http": {"endpoints": {"chatCompletions": {"enabled": true}}},
     "trustedProxies": ["127.0.0.1"],
-    "publicOrigin": "https://assistant-@OWNER@-openshell.@APPS@",
-    "tools": {"allow": ["sessions_spawn"]}
+    "publicOrigin": "https://assistant-@OWNER@-openshell.@APPS@"
   },
-  "tools": {"toolSearch": false},
+  "tools": {
+    "toolSearch": false,
+    "deny": ["group:runtime", "group:web", "group:ui", "group:automation", "group:nodes", "group:media",
+             "sessions_spawn", "sessions_send", "sessions"],
+    "fs": {"workspaceOnly": true},
+    "exec": {"applyPatch": {"workspaceOnly": true}}
+  },
   "update": {"checkOnStart": false},
   "cron": {"enabled": true},
   "plugins": {
