@@ -102,8 +102,11 @@
     var edges = PE.map(function (p) { return '<path class="edge" d="' + pathD(p) + '" marker-end="url(#arrow2)"/>'; }).join('');
     return '<div class="board pmap" id="pmap"><svg class="board-svg" viewBox="0 0 1000 446" role="img" aria-label="The platform around one agent">' +
       '<defs><marker id="arrow2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z"/></marker></defs>' +
+      // observability spans the whole platform: a frame round every part, standing on its own box
+      '<g class="bound obs-frame' + cls('observe') + '" data-part="observe"><rect x="3" y="7" width="994" height="432" rx="16"/>' +
+        '<text x="16" y="30">observed: every part reports traces, metrics and audit</text></g>' +
       '<g class="bound' + cls('boundary') + '" data-part="boundary"><rect x="184" y="108" width="214" height="154" rx="14"/><text x="194" y="99">isolation</text></g>' +
-      edges + '<path class="edge edge-report" d="M720 282 L720 352"/>' + nodes + '</svg></div>';
+      edges + nodes + '</svg></div>';
   }
   function lightMap(parts, root) {
     var els = document.querySelectorAll((root || '#pmap') + ' [data-part]');

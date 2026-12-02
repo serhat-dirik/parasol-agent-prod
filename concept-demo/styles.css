@@ -325,7 +325,6 @@ h2 { font-size: 30px; font-weight: 700; }
 .bound.is-lit rect { stroke: var(--control); stroke-width: 3; }
 .bound.is-lit text { fill: var(--control); }
 .bound.is-quiet { opacity: .5; }
-.edge-report { stroke-dasharray: 5 6; }
 #arrow2 path { fill: var(--board-muted); }
 .pmap .node.is-lit rect { stroke: var(--control); stroke-width: 3; fill: #1f3a52; }
 .pmap .node.is-quiet { opacity: .42; }
