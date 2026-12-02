@@ -5,7 +5,7 @@
 #   parasol memory judge error   stops when the judge gave no verdict (error, timeout, unclear answer): the scan reports
 #                                an error for that run, never a flag
 #   parasol memory judge         stops on a yes: flagged
-# The response names the rail that stopped (guardrails_data.log.activated_rails). An exception in an action would not do:
+# A blocked response names the rail that stopped ("rail"). An exception in an action would not do:
 # NeMo turns it into no result and the rail passes.
 apiVersion: v1
 kind: ConfigMap

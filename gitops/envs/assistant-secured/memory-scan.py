@@ -86,13 +86,13 @@ def osh(*args, timeout=90):
 
 
 def verdict(resp):
-    """True = flagged, False = clean, from a /v1/checks response; raises when nothing was decided."""
-    stopped = ((resp.get("guardrails_data") or {}).get("log") or {}).get("activated_rails") or []
-    if resp.get("status") == "success" and not stopped:
+    """True = flagged, False = clean, from a /v1/checks response ({"status": "passed"} or {"status": "blocked",
+    "rail": <the rail that stopped>}); raises when nothing was decided (the error rail, or anything else)."""
+    if resp.get("status") == "passed":
         return False
-    if resp.get("status") == "blocked" and stopped == [JUDGE_RAIL]:
+    if resp.get("status") == "blocked" and resp.get("rail") == JUDGE_RAIL:
         return True
-    raise RuntimeError(f"no verdict: status={resp.get('status')} stopped={stopped} {str(resp.get('guardrails_data'))[:200]}")
+    raise RuntimeError(f"no verdict: status={resp.get('status')} rail={resp.get('rail')}")
 
 
 def flagged(text):
@@ -201,10 +201,9 @@ def selftest():
                     poisoned) == 1
     assert "MEMORY:FLAGGED sandbox=marcus owner=marcus file=MEMORY.md line=0" in out.getvalue(), out.getvalue()
     # NeMo responses: only the judge rail is a flag; the error rail, a NeMo error or anything unexpected raises
-    log = lambda *r: {"guardrails_data": {"log": {"activated_rails": list(r)}}}
-    assert verdict({"status": "success", **log()}) is False and verdict({"status": "blocked", **log(JUDGE_RAIL)}) is True
-    for bad in ({"status": "blocked", **log(ERROR_RAIL)}, {"status": "error", "guardrails_data": {"error": "x"}},
-                {"status": "blocked", **log()}, {"status": "success", **log(ERROR_RAIL)}):
+    assert verdict({"status": "passed", "content": "x"}) is False
+    assert verdict({"status": "blocked", "rail": JUDGE_RAIL}) is True
+    for bad in ({"status": "blocked", "rail": ERROR_RAIL}, {"status": "blocked"}, {"status": "error"}, {}):
         try:
             verdict(bad)
             raise AssertionError(bad)
