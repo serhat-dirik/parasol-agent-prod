@@ -418,6 +418,11 @@ for i in $(seq 1 28); do
 done
 sx curl -s -m 5 http://127.0.0.1:18789/healthz 2>/dev/null | grep -q '"ok":true' || { echo "OpenClaw in $SBX not up after 7 min"; exit 1; }
 echo "sandbox $SBX: OpenClaw up"
+# The memory guard must be loaded: OpenClaw skips a plugin that fails to load and runs on without it (fail-open).
+guard="$(sx sh -c 'cd /app && node openclaw.mjs plugins list --json 2>/dev/null' | sed -n '/^[[{]/,$p' |
+  jq -r '[(.plugins? // .)[] | select(.id == "parasol-memory-guard")][0].status // "missing"' 2>/dev/null || echo unreadable)"
+[ "$guard" = loaded ] || { echo "sandbox $SBX: memory guard plugin $guard, not loaded"; exit 1; }
+echo "sandbox $SBX: memory guard loaded"
 
 # exposure for the sign-in proxy (strip: the gateway drops any Authorization header from the caller)
 if osh service get "$SBX" ui "${OS[@]}" >/dev/null 2>&1; then echo "exposure $SBX/ui exists"

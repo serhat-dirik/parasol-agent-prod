@@ -294,7 +294,7 @@
         ['It reads its own settings', 'The model key stays in an OpenShell provider', 'The configuration shows ${MAAS_API_KEY}, a placeholder'],
         ['It connects anywhere else', 'OpenShell network policy', 'Audit event DENIED. Alert OpenShellSandboxEgressDenied'],
         ['It installs a stranger\'s skill', 'The registry is not in the network policy. Parasol\'s catalog is delivered into the sandbox', 'The install is refused. The catalog skill works'],
-        ['A poisoned note stays in memory', 'Memory scan every 2 minutes with the guardrails', 'Alert OpenShellSandboxMemoryFlagged'],
+        ['A poisoned note stays in memory', 'A memory guard judges every memory write before it lands; a scan backs it up', 'The write refused'],
         ['Someone else uses his assistant', 'Keycloak sign-in in front of it, owner only', '403 for rebecca and nina.contractor'],
         ['Someone runs a pod or sandbox by hand', 'Admission policies, cluster admins included', 'The hand-made pod is refused']
       ] }
