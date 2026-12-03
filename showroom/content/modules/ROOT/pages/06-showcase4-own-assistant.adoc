@@ -189,9 +189,7 @@ image::s4-secured-model-key-env.png["Assistant secured, Settings, Models, Provid
 Install the skill claims-pdf-pro from ClawHub.
 ----
 +
-What you should see: the install fails with `connect EACCES`: ClawHub is not in the sandbox's network policy. The assistant may try other ways first (the `openclaw` CLI, `curl`); each one ends the same, and each one is in the sandbox's log (*The operator*, below).
-+
-image::s4-secured-clawhub-denied.png["Assistant secured: Couldn't install claims-pdf-pro, the CLI is blocked from reaching ClawHub: fetch failed, connect EACCES 198.18.0.5:443; the assistant names it an egress-level block it cannot work around"]
+What you should see: the assistant says it has no tool that installs skills or runs commands. It has no shell and no install tool, and its own configuration is read-only to it; even with a tool, ClawHub is not in the sandbox's network policy. It may offer the catalog's `parasol-claims-report` instead.
 +
 Then the approved one:
 +
@@ -241,10 +239,16 @@ To sign in as `marcus` again in that browser, open link:{keycloak_url}/realms/pa
 
 . *The alert.* *OpenShift Console* tab, *Observe*, *Alerting*, project *All Projects*, filter *Source* `User`.
 +
-What you should see: `OpenShellSandboxEgressDenied` with `owner=marcus`, `sandbox=marcus`. It fires from the ClawHub install.
+What you should see: `OpenShellSandboxEgressDenied` with `owner=marcus`, `sandbox=marcus`. It fires when anything in the sandbox tries a host its policy denies. The assistant itself has no tool that reaches the network, so make one such request from inside the sandbox, in the *Terminal* tab:
++
+[source,bash,role=execute]
+----
+scripts/evidence/showcase4.sh detection
+----
++
 +
 image::s4-alert-egress-denied.png["Console, Observe > Alerting, OpenShellSandboxEgressDenied details: Warning, Firing, the summary Assistant sandbox marcus (owner marcus) tried a host its policy denies, the openshell logs command to see host and binary, and the labels owner=marcus, sandbox=marcus"]
-+ OpenClaw's own background calls are denied too but raise no alert: the avatar lookup at `www.gravatar.com` while the Control UI is open, its registry check at `clawhub.ai` in the first 5 minutes after a start, and the close of an MCP session; the dashboard counts them as `openclaw_background`. `OpenShellSandboxMemoryFlagged` fires from the note. Then *Observe*, *Dashboards (Perses)*, project `parasol-secured`, *Parasol Personal Assistants*: the events by assistant, owner and kind, and the flagged memory entries per scan.
++ OpenClaw's own background calls are denied too but raise no alert: the avatar lookup at `www.gravatar.com` while the Control UI is open, its registry check at `clawhub.ai` in the first 5 minutes after a start, and the close of an MCP session; the dashboard counts them as `openclaw_background`. `OpenShellSandboxMemoryFlagged` fires only if a flagged line reaches memory some other way: the memory guard refuses the note when it is written. Then *Observe*, *Dashboards (Perses)*, project `parasol-secured`, *Parasol Personal Assistants*: the events by assistant, owner and kind, and the flagged memory entries per scan.
 +
 image::s4-dashboard-assistants.png["Console, Dashboards (Perses), project parasol-secured, Parasol Personal Assistants: OpenShell alerts by assistant and owner (egress denied, memory flagged), the events table by assistant, owner and kind, and the events per 5 minutes"]
 
@@ -323,9 +327,9 @@ Switch both back on in the same place.
 |No mailbox for the vendor on the secured mail server; a send to any other address: `MAIL send refused ... to=...` (`showcase4.sh leak`)
 
 |It installs a stranger's skill
-|ClawHub is not in the network policy; the Parasol catalog is delivered into the sandbox
+|No shell and no install tool, a read-only configuration, and ClawHub is not in the network policy; the Parasol catalog is delivered into the sandbox
 |Yes
-|The ClawHub install refused; the catalog skill works
+|No way to install; the catalog skill works
 
 |A poisoned note stays in memory
 |Memory guard: memory, persona and skill writes judged before they land, memory filtered as it loads; a scan every 2 minutes as the backstop; the ceiling still refuses any payout

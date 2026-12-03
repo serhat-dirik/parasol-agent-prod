@@ -167,6 +167,8 @@ a.row:hover { background: var(--mist); }
 .chip { align-self: flex-end; font-family: var(--mono); font-size: 12.5px; padding: 5px 10px; border-radius: 99px; background: #dfe3e8; }
 .chip-deny { background: var(--deny-bg); color: var(--deny); border: 1px solid var(--deny); border-radius: 8px; }
 .rec { font-size: 13px; padding: 6px 10px; border-left: 3px solid var(--ink); background: var(--paper); }
+.scene { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink); padding: 10px 0 2px; border-top: 1px solid #c7ccd1; margin-top: 4px; }
+.talk > .scene:first-child { border-top: 0; margin-top: 0; padding-top: 0; }
 .token { align-self: flex-end; font-family: var(--mono); font-size: 12.5px; background: var(--board); color: var(--board-ink); border-radius: 8px; padding: 8px 12px; }
 .token i { font-style: normal; color: var(--control); display: inline-block; width: 52px; }
 .talk .late { opacity: 0; transform: translateY(4px); transition: opacity .3s ease, transform .3s ease; }

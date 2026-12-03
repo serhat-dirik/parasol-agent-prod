@@ -498,6 +498,7 @@
     if (e.chip) return '<div class="chip' + c + '">called ' + esc(e.chip) + '</div>';
     if (e.denied) return '<div class="chip chip-deny' + c + '">' + esc(e.denied) + '</div>';
     if (e.record) return '<div class="rec' + c + '">' + esc(e.record) + '</div>';
+    if (e.scene) return '<div class="scene' + c + '">' + esc(e.scene) + '</div>';   // a new attempt starts here
     if (e.click) return '<div class="say say-' + e.click.who + c + '"><span>' + e.click.who.charAt(0).toUpperCase() + e.click.who.slice(1) + ' clicks</span><p class="clicked">' + esc(e.click.text) + '</p></div>';
     if (e.token) return '<div class="token' + c + '"><div><i>user</i>' + esc(e.token.user) + '</div><div><i>agent</i>' + esc(e.token.agent) + '</div></div>';
     return '';
