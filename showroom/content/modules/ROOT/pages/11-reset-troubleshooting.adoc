@@ -254,7 +254,7 @@ It drives each check the way the browser does: the persona logs in through the p
 |Each Gateway that calls Authorino needs the annotation `security.opendatahub.io/authorino-tls-bootstrap: "true"`, and the upstream key Secret needs the label `inference.llm-d.ai/ipp-managed=true`.
 
 |Every assistant or portal chat fails after a cluster stop and start
-|A gateway whose Kuadrant policy plugin did not load answers every call 503 `wasm_fail_stream` (its log has `Retry limit exceeded`). `scripts/reset.sh` restarts it. The first runs of the two-minute CronJobs (`assistant-memory-scan`, `parasol-nemo-warmup`) can fail while DNS and the gateways start; the next run succeeds.
+|A gateway whose Kuadrant policy plugin did not load answers every call 503 `wasm_fail_stream` (it lacks the Envoy stat `wasmcustom.kuadrant.configs`). `scripts/reset.sh` replaces such a pod and checks the replacement again; a plain restart of the gateway can miss the plugin again. The first runs of the two-minute CronJobs (`assistant-memory-scan`, `parasol-nemo-warmup`) can fail while DNS and the gateways start; the next run succeeds.
 
 |A personal assistant does not answer, or its sandbox is `Stopped` after a cluster restart
 |A deleted sandbox pod leaves the sandbox `Stopped` in OpenShell 0.1.7. The memory scan (CronJob `assistant-memory-scan` in `openshell`, every 2 minutes) starts it again and logs `started (was Stopped)`; OpenClaw answers about 2 minutes later. From an administrator's workstation, `scripts/assistant-quarantine.sh status` or `scripts/reset.sh` does the same and waits for OpenClaw.

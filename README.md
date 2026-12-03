@@ -254,8 +254,9 @@ checks its start state.
   wait for the next warm-up run.
 * **After the cluster was stopped and started.** Wait until `scripts/status.sh` shows every Argo CD application
   Synced and Healthy (about 10 minutes after the API answers), then run `scripts/reset.sh` and
-  `scripts/evidence/showcase4.sh state`. The reset restarts a gateway whose Kuadrant policy plugin did not load
-  (it answers every call 503 `wasm_fail_stream`; its log has `Retry limit exceeded`). OpenShell 0.1.7 stops sandbox
+  `scripts/evidence/showcase4.sh state`. The reset replaces a gateway pod whose Kuadrant policy plugin did not load
+  (it answers every call 503 `wasm_fail_stream`; it lacks the Envoy stat `wasmcustom.kuadrant.configs`), and checks the
+  replacement again. OpenShell 0.1.7 stops sandbox
   `marcus` when its pod goes away (`--restart-policy` covers only a process exit); the CronJob `assistant-memory-scan`
   (namespace `openshell`, every 2 minutes) starts it again, and so do the reset and `./bootstrap.sh`. The first runs of
   the two-minute CronJobs after the start (`assistant-memory-scan`, `parasol-nemo-warmup`) can fail because DNS or a

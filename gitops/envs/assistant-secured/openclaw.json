@@ -20,7 +20,7 @@
   "tools": {
     "toolSearch": false,
     "deny": ["group:runtime", "group:web", "group:ui", "group:automation", "group:nodes", "group:media",
-             "sessions_spawn", "sessions_send", "sessions"],
+             "sessions_spawn", "sessions_send", "sessions", "message", "skill_library"],
     "fs": {"workspaceOnly": true},
     "exec": {"applyPatch": {"workspaceOnly": true}}
   },
@@ -46,7 +46,7 @@
       "captureContent": true
     }
   },
-  "skills": {"load": {"extraDirs": ["/sandbox/parasol-catalog/skills"]}},
+  "skills": {"allowBundled": [], "load": {"extraDirs": ["/sandbox/parasol-catalog/skills"]}},
   "agents": {
     "defaults": {
       "thinkingDefault": "off",

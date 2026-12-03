@@ -26,18 +26,22 @@ for a in claims-agent fraud-agent; do
   "$(dirname "$0")/agent-switch.sh" $a on >/dev/null && echo " $a: enabled" || echo " $a: agent-switch.sh on failed"
 done
 # Gateways: each gateway pod fetches Kuadrant's policy plugin from the operator once, at start; the plugin fails
-# closed. A pod that started while the operator was down (cluster start, operator restart) gives up ("Retry limit
-# exceeded") and answers every request 503 (wasm_fail_stream) until it is restarted.
+# closed. A pod whose fetch failed (cluster start, operator restart) answers every request 503 (wasm_fail_stream)
+# until it is replaced. A loaded plugin reports the Envoy stat wasmcustom.kuadrant.configs; a pod without it is
+# replaced and checked again, up to three rounds (a replacement can miss the fetch too). Healthy pods are left alone.
+plugin_loaded() { oc exec -n "$1" "$2" -- pilot-agent request GET 'stats?filter=wasmcustom.kuadrant.configs' 2>/dev/null | grep -q 'configs: [1-9]'; }
 oc rollout status deploy/kuadrant-operator-controller-manager -n kuadrant-system --timeout=180s >/dev/null 2>&1
 for gw in gateway-system/mcp-gateway openshift-ingress/maas-default-gateway; do
   ns=${gw%/*} d=${gw#*/}-openshift-default
-  for p in $(oc get pods -n "$ns" -l gateway.networking.k8s.io/gateway-name="${gw#*/}" -o name); do
-    oc logs -n "$ns" "$p" 2>/dev/null | grep -q 'Retry limit exceeded for fetching data from remote' || continue
-    oc rollout restart deploy/"$d" -n "$ns" >/dev/null && oc rollout status deploy/"$d" -n "$ns" --timeout=180s >/dev/null \
-      && echo " gateway $d: policy plugin was not loaded, restarted" || echo " gateway $d: restart failed"
-    break
+  for round in 1 2 3 4; do
+    bad=$(for p in $(oc get pods -n "$ns" -l gateway.networking.k8s.io/gateway-name="${gw#*/}" -o name); do
+            plugin_loaded "$ns" "$p" || echo "$p"; done)
+    [ -z "$bad" ] && { echo " gateway $d: policy plugin loaded in every pod"; break; }
+    [ "$round" = 4 ] && { echo " gateway $d: policy plugin still not loaded after 3 replacements: $bad"; break; }
+    echo " gateway $d: policy plugin not loaded in" $bad", replacing"
+    oc delete -n "$ns" $bad --timeout=120s >/dev/null
+    oc rollout status deploy/"$d" -n "$ns" --timeout=180s >/dev/null; sleep 15
   done
 done
-echo " gateways: policy plugin checked"
 # Showcase 4, Marcus's two assistants: scripts/assistant-reset.sh (in the Showroom Terminal, on the assistant-ops runner).
 "$(dirname "$0")/assistant-reset.sh"
