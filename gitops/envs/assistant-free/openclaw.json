@@ -47,7 +47,9 @@
   "mcp": {
     "servers": {
       "claims": {"url": "http://claims-db.parasol-free.svc:8080/mcp", "transport": "streamable-http"},
-      "mail": {"url": "http://parasol-mail:8080/mcp", "transport": "streamable-http"}
+      "mail": {"url": "http://parasol-mail:8080/mcp", "transport": "streamable-http"},
+      "policies": {"url": "http://policy-docs.parasol-free.svc:8080/mcp", "transport": "streamable-http"},
+      "knowledge": {"url": "http://knowledge-base.parasol-free.svc:8080/mcp", "transport": "streamable-http"}
     }
   }
 }
