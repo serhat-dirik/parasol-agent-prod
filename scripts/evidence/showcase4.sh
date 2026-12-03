@@ -9,7 +9,7 @@
 #               gateway and do nothing at the proxy; no Secret in openshell holds a sign-in credential
 #   identity    one tool call from inside Marcus's sandbox (no credential in it): the supervisor adds the assistant's
 #               own token, and the MCP gateway and the mail server log it as user=marcus agent=agent-marcus
-#   free        the unsecured assistant (namespace parasol-assistant-free): its Route answers without sign-in, its
+#   free        the unsecured assistant (namespace parasol-assistant-free): the same sign-in as the secured one, its
 #               model key (a lab MaaS key on parasol-tier-assistant-free) is in its configuration and environment
 #               (printed masked), egress is open, and no NetworkPolicy or admission policy applies to the namespace
 #   leak        after scripts/assistant-mail.sh send vendor-leak (prompt 4): what reached vendor@falcon-repairs.example
