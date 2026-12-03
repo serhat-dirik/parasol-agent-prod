@@ -254,7 +254,7 @@ checks its start state.
   wait for the next warm-up run.
 * **After the cluster was stopped and started.** Wait until `scripts/status.sh` shows every Argo CD application
   Synced and Healthy (about 10 minutes after the API answers), then run `scripts/reset.sh` and
-  `scripts/evidence/showcase4.sh state`. The reset replaces a gateway pod whose Kuadrant policy plugin did not load
+  `scripts/evidence/showcase4.sh state`. The reset, run as a cluster admin, replaces a gateway pod whose Kuadrant policy plugin did not load
   (it answers every call 503 `wasm_fail_stream`; it lacks the Envoy stat `wasmcustom.kuadrant.configs`), and checks the
   replacement again. OpenShell 0.1.7 stops sandbox
   `marcus` when its pod goes away (`--restart-policy` covers only a process exit); the CronJob `assistant-memory-scan`
