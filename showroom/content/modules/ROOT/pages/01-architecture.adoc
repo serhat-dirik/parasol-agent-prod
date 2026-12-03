@@ -138,7 +138,7 @@ The platform's own screens list what the demo runs. In the *OpenShift AI* tab:
 * *AI hub* > *MCP servers* > *Catalog*, source *Parasol MCP servers*: claims-db, policy-docs and the others, with their tools and which ones write.
 * *AI hub* > *Agents* > *Catalog*, source *Parasol agents*: the claims agent and the fraud-check agent, what they run on and which tools they reach.
 * *Gen AI studio* > *AI asset endpoints* > *MCP servers*: the Parasol MCP gateway, one endpoint for all four servers.
-* Project `parasol-playground` > *Gen AI studio* > *Playground*: the dashboard's own OGX server with the agent and judge models (through MaaS) and the Parasol MCP gateway. The gateway lists tools only for a token an approved agent obtained for a person (`scripts/agent-token.sh rebecca`), pasted in the playground's authorize dialog; the playground's own sign-in token is not one.
+* Project `parasol-eval` > *Gen AI studio* > *Playground*: the dashboard's own OGX server with the agent and judge models (through MaaS) and the Parasol MCP gateway. The gateway lists tools only for a token an approved agent obtained for a person (`scripts/agent-token.sh rebecca`), pasted in the playground's authorize dialog; the playground's own sign-in token is not one.
 
 NOTE: The Parasol agents are Quarkus LangChain4j applications, not OGX agents. In OGX 1.2.5 (OpenShift AI 3.5) a
 tool call the gateway refuses ends the whole turn; upstream OGX 1.5 turns it into one failed tool call the agent can

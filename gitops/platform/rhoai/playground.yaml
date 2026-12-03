@@ -1,21 +1,21 @@
-# Gen AI studio playground on the dashboard's own OGX server. Nothing here runs a server: in the dashboard,
-# project parasol-playground, Gen AI studio > Playground > Create playground makes the dashboard create
-# OGXServer lsd-genai-playground (label opendatahub.io/dashboard=true) with the MaaS models the signed-in user
-# is subscribed to. What we declare is what that click needs:
+# Gen AI studio playground on the dashboard's own OGX server. Nothing here runs a server: in the dashboard, project
+# parasol-eval (the evaluation project, also the playground's), Gen AI studio > Playground > Create playground makes
+# the dashboard create OGXServer lsd-genai-playground (label opendatahub.io/dashboard=true) with the MaaS models the
+# signed-in user is subscribed to. What we declare is what that click needs:
 #   - a dashboard project without the parasol-secured LimitRange/quota/NetworkPolicies (the OGX pod and its calls
 #     to MaaS and the MCP gateway are the developer's, not the sandboxed agent's);
 #   - a MaaS subscription for signed-in OpenShift users (the models the playground lists come from the user's
 #     subscriptions), small, and switched off with the others by scripts/kill-switch.sh parasol;
 #   - the MCP servers: ConfigMap gen-ai-aa-mcp-servers (gitops/platform/mcp-catalog/gen-ai-mcp-servers.yaml).
+# Same labels as the Namespace in gitops/platform/eval/eval-guardrails-proxy.yaml (applied by the eval scripts),
+# so neither apply drops the other's.
 apiVersion: v1
 kind: Namespace
 metadata:
-  name: parasol-playground
+  name: parasol-eval
   labels:
+    purpose: evaluation
     opendatahub.io/dashboard: "true"
-  annotations:
-    openshift.io/display-name: Parasol playground
-    openshift.io/description: Gen AI studio playground with the Parasol models (MaaS) and the Parasol MCP gateway.
 ---
 apiVersion: maas.opendatahub.io/v1alpha1
 kind: MaaSAuthPolicy
