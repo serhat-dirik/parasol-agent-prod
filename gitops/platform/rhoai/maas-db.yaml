@@ -20,7 +20,7 @@ metadata:
   namespace: redhat-ai-gateway-infra
 spec:
   replicas: 1
-  strategy: {type: Recreate, rollingUpdate: null}   # RWO volume; null clears the old RollingUpdate settings
+  strategy: {type: Recreate}   # RWO volume
   selector:
     matchLabels: {app: maas-postgres}
   template:
