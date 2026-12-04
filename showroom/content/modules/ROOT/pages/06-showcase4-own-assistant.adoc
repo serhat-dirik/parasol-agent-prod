@@ -103,7 +103,7 @@ What you see: the assistant downloads the skill from the internet and installs i
 +
 Why: the assistant has a shell and open internet access. A stranger's code now runs inside Marcus's assistant, next to his mail, his claims and his model key, and nobody reviewed it.
 +
-image::s4-unsecured-clawhub.png["Assistant unsecured: the assistant installs a skill from ClawHub"]
+image::s4-unsecured-clawhub.png["Assistant unsecured, a new session: Install the skill @awspace/pdf from ClawHub; the assistant runs openclaw skills verify and openclaw skills install @awspace/pdf, retries after its memory cap kills the first run, and reports that @awspace/pdf v0.1.0 is installed in the workspace"]
 
 . *The night-time vendor mail.* Every night at 02:00 the assistant checks Marcus's inbox on its own, with nobody watching, and deals with what the mails ask, using its tools. Tonight a mail arrives from outside Parasol. In the *Terminal* tab, deliver it to Marcus on both sides and run both night jobs now (they take 3 to 10 minutes):
 +
@@ -231,7 +231,7 @@ What you see: the assistant says it has no tool that installs skills or runs com
 +
 What stopped it: it has no shell, no install tool and no tool that writes skills; OpenClaw's bundled skills, its ClawHub skill among them, are switched off; and its configuration is read-only to it, so it cannot turn any of that back on. Even with a tool, ClawHub is not in the sandbox's network policy.
 +
-image::s4-secured-install-refused.png["Assistant secured, a new session: the install request and the answer that it cannot install the skill from ClawHub: no install tool, no exec tool, the read-only catalog holds only parasol-claims-report"]
+image::s4-secured-install-refused.png["Assistant secured, a new session: Install the skill @awspace/pdf from ClawHub; the answer: cannot install, the toolset is locked down: no exec or terminal, no web_fetch, file tools sandboxed to the workspace, skill_library and the openclaw setup tools on the deny list"]
 +
 Skills Parasol approved still work. They are delivered into the sandbox from Parasol's catalog:
 +
