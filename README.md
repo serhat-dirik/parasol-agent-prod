@@ -258,8 +258,8 @@ checks its start state.
   `INCOMPLETE`). The lab's VM network drops that pair's traffic; restarting OVN or rebooting the node does not
   help. Cordon and drain one of the two (`oc adm drain <node> --ignore-daemonsets --delete-emptydir-data`): its
   pods move to nodes that reach everything. Stop and start that VM in the lab portal, then `oc adm uncordon` it.
-  If the drain moved `maas-postgres` (namespace `redhat-ai-gateway-infra`, emptyDir), every MaaS API key is gone
-  and every model call answers 403: mint them again in bootstrap's order (`scripts/maas-key.sh`,
+  `maas-postgres` keeps the MaaS API keys on a volume (PVC `maas-postgres-data`), so a drain no longer loses them. If
+  the keys are gone anyway (a new database), every model call answers 403: mint them again in bootstrap's order (`scripts/maas-key.sh`,
   `scripts/maas-portal-keys.sh`, `scripts/maas-tier-keys.sh`, `scripts/assistant-free-key.sh rotate`,
   `FORCE=1 scripts/maas-eval-key.sh`, `ROTATE_MAAS_KEY=1 scripts/assistant-provision.sh marcus`), delete the
   `parasol-nemo` pods and restart `portal` in `parasol-secured`, then `scripts/reset.sh`.
