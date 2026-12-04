@@ -1,7 +1,18 @@
 # PostgreSQL for the OpenShift AI MaaS API (API keys, subscriptions). Without it the MaaS API does not
 # start, and the MaaS gateway's auth lookups (apiKeyValidation, subscription-info) fail with 403.
 # Credentials are created at run time by bootstrap.sh: Secret maas-postgres (user/password) and
-# Secret maas-db-config (DB_CONNECTION_URL). Demo storage: emptyDir (data is rebuilt on restart).
+# Secret maas-db-config (DB_CONNECTION_URL). The API keys live only here, so the data is on a volume: an emptyDir
+# lost every key whenever the pod moved to another node (a drain, an eviction).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: maas-postgres-data
+  namespace: redhat-ai-gateway-infra
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests: {storage: 1Gi}
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -9,6 +20,7 @@ metadata:
   namespace: redhat-ai-gateway-infra
 spec:
   replicas: 1
+  strategy: {type: Recreate}   # RWO volume
   selector:
     matchLabels: {app: maas-postgres}
   template:
@@ -35,7 +47,7 @@ spec:
             - {name: data, mountPath: /var/lib/pgsql/data}
       volumes:
         - name: data
-          emptyDir: {}
+          persistentVolumeClaim: {claimName: maas-postgres-data}
 ---
 apiVersion: v1
 kind: Service
