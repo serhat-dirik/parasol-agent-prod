@@ -252,6 +252,12 @@ checks its start state.
   17 s), longer than the gateway's 8 s timeout. The CronJob `parasol-nemo-warmup` (every 2 minutes) keeps
   every replica warm; after a rule change, `oc rollout restart deploy/parasol-nemo -n parasol-secured` and
   wait for the next warm-up run.
+* **Two nodes cannot reach each other after a start.** Symptom: some calls hang (the secured assistant's tool
+  calls time out, `showcase4.sh state` fails on `list_messages`) while others work. Test from a node's
+  `ovnkube-node` pod (`curl -sk -m 4 https://<other node IP>:10250/healthz`, timeout = no path; `ip neigh` shows
+  `INCOMPLETE`). The lab's VM network drops that pair's traffic; restarting OVN or rebooting the node does not
+  help. Cordon and drain one of the two (`oc adm drain <node> --ignore-daemonsets --delete-emptydir-data`): its
+  pods move to nodes that reach everything. Stop and start that VM in the lab portal, then `oc adm uncordon` it.
 * **After the cluster was stopped and started.** Wait until `scripts/status.sh` shows every Argo CD application
   Synced and Healthy (about 10 minutes after the API answers), then run `scripts/reset.sh` and
   `scripts/evidence/showcase4.sh state`. The reset, run as a cluster admin, replaces a gateway pod whose Kuadrant policy plugin did not load
