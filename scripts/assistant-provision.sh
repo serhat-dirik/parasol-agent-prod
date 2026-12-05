@@ -398,6 +398,15 @@ else
   done
   q sx sh -c "chmod 600 /sandbox/.openclaw/openclaw.json && echo $cfg_rev > /sandbox/.openclaw/.parasol-config-rev"
   echo "sandbox $SBX: configuration $cfg_rev uploaded (openclaw.json, persona $(cd "$COMMON/persona" && echo *), memory guard)"
+  # A running OpenClaw keeps the plugins and config it started with: stop and start the sandbox (workspace kept)
+  if [ "$(sx sh -c 'ps -o args' 2>/dev/null | grep -c '[o]penclaw-gateway')" -gt 0 ]; then
+    q osh sandbox stop "$SBX" "${OS[@]}"
+    for i in $(seq 1 24); do [ "$(state)" = Stopped ] && break; sleep 5; done
+    q osh sandbox start "$SBX" "${OS[@]}"
+    for i in $(seq 1 60); do [ "$(state)" = Ready ] && break; sleep 5; done
+    [ "$(state)" = Ready ] || { echo "sandbox $SBX not Ready after a restart (5 min)"; exit 1; }
+    echo "sandbox $SBX: restarted to load the new configuration"
+  fi
 fi
 
 # Parasol skill catalog: pushed through the gateway, never pulled by the sandbox; replaced as a whole
