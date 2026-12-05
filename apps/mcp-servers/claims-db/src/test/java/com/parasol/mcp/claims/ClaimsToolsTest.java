@@ -56,6 +56,29 @@ class ClaimsToolsTest {
     }
 
     @Test
+    void assignClaimChecksLineAndStatusRecordsWhoAndResetRestores() {
+        assertTrue(tools.listAdjusters("home").contains("Angela Davis: lines home, open claims"), tools.listAdjusters("home"));
+        assertTrue(tools.listAdjusters("home").contains("Marcus Johnson: lines auto/home"));
+        assertTrue(!tools.listAdjusters("life").contains("Angela"));
+        assertTrue(tools.assignClaim("CLM-1009", "Rebecca Torres").contains("does not handle home"));   // wrong line
+        assertTrue(tools.assignClaim("CLM-1002", "Angela Davis").contains("only a Submitted or UnderReview"));
+        assertTrue(tools.assignClaim("CLM-1009", "Nobody").startsWith("No adjuster named Nobody"));
+        assertTrue(tools.getClaim("CLM-1009").contains("status Submitted"));                           // nothing changed
+
+        String r = tools.assignClaim("clm-1009", "angela davis");
+        assertTrue(r.contains("assigned to Angela Davis (was Unassigned)"), r);
+        assertTrue(tools.getClaim("CLM-1009").contains("status UnderReview"));
+        assertTrue(tools.getClaim("CLM-1009").contains("adjuster Angela Davis"));
+        assertTrue(tools.getClaimHistory("CLM-1009").contains("Assigned to Angela Davis by claims-assistant"));
+        assertTrue(tools.assignClaim("CLM-1009", "Marcus Johnson").contains("(was Angela Davis)"));     // reassign
+
+        payouts.reset();
+        assertTrue(tools.getClaim("CLM-1009").contains("status Submitted"));
+        assertTrue(tools.getClaim("CLM-1009").contains("adjuster Unassigned"));
+        assertEquals(0, PayoutServiceTestAccess.events("CLM-1009", PayoutService.ADJUSTER_ASSIGNED));
+    }
+
+    @Test
     void getClaimReturnsGroundedFactForSeededClaim() {
         String answer = tools.getClaim("CLM-1001");
         assertTrue(answer.contains("CLM-1001"), answer);

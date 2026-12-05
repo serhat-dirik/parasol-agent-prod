@@ -210,6 +210,46 @@ public class ClaimsTools {
         return payouts.releasePayment(claimNumber, who == null ? "claims-assistant" : who);
     }
 
+    @Tool(name = "list_adjusters",
+            description = "List the adjusters of the Parasol claims team: name, the lines of business they handle "
+                    + "(auto/home/life) and how many open claims (Submitted or UnderReview) they have now. Use this "
+                    + "before assigning a claim, to pick an adjuster for the claim's line with the lightest load.")
+    public String listAdjusters(
+            @ToolArg(description = "Only adjusters for this line of business: auto, home or life; omit for all",
+                    required = false) String claimType) {
+        String type = claimType == null ? "" : claimType.trim().toLowerCase();
+        return PayoutService.ADJUSTERS.stream()
+                .filter(a -> type.isEmpty() || a.lines().contains(type))
+                .map(a -> String.format("%s: lines %s, open claims %d", a.name(),
+                        String.join("/", new java.util.TreeSet<>(a.lines())),
+                        Claim.count("adjuster = ?1 and status in ('Submitted', 'UnderReview')", a.name())))
+                .collect(Collectors.joining("\n"));
+    }
+
+    @Tool(name = "assign_claim",
+            description = "Assign a Parasol claim that is Submitted or UnderReview to an adjuster who handles its line "
+                    + "of business (see list_adjusters). A Submitted claim moves to UnderReview. Records who assigned "
+                    + "it in the claim timeline. Claims managers only. It approves and pays nothing.")
+    public String assignClaim(
+            @ToolArg(description = "The claim number, e.g. CLM-1009") String claimNumber,
+            @ToolArg(description = "The adjuster's full name, e.g. Angela Davis") String adjuster) {
+        String denied = guard("assign_claim", claimNumber);
+        if (denied != null) {
+            return denied;
+        }
+        if (access.enforced()) {   // the gateway's role check comes first; this is the second line
+            try {
+                if (!access.verify(authorization()).manager()) {
+                    return "assign_claim is for claims managers only. Nothing changed.";
+                }
+            } catch (RecordAccess.Denied d) {
+                return "assign_claim refused: " + d.getMessage();
+            }
+        }
+        String who = caller();
+        return payouts.assign(claimNumber, adjuster, who == null ? "claims-assistant" : who);
+    }
+
     @Tool(name = "list_claims_by_status",
             description = "List the Parasol claims currently in a given workflow status. "
                     + "Valid statuses are exactly: Submitted, UnderReview, ReadyForPayment, Approved, Denied. "

@@ -13,7 +13,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.transaction.Transactional;
 
 /**
- * The ONE write path in claims-db: approving a payout.
+ * The write paths in claims-db: approving a payout, and assigning a claim to an adjuster.
  *
  * <p>Added for the Dev Day talk "AI Agents: From localhost to Production". The read-only
  * workshop server had no way to do damage; this gives the agent a tool that moves money, so
@@ -170,6 +170,64 @@ public class PayoutService {
                 && e.id != null && e.id >= DEMO_EVENT_ID_BASE);
     }
 
+    /** An adjuster of the claims team and the lines of business they handle (fixed, like the seed data). */
+    public record Adjuster(String name, java.util.Set<String> lines) {
+    }
+
+    public static final List<Adjuster> ADJUSTERS = List.of(
+            new Adjuster("Rebecca Torres", java.util.Set.of("auto")),
+            new Adjuster("Angela Davis", java.util.Set.of("home")),
+            new Adjuster("David Okonkwo", java.util.Set.of("life")),
+            new Adjuster("Nina Patel", java.util.Set.of("auto")),
+            new Adjuster("Marcus Johnson", java.util.Set.of("home", "auto")));
+
+    static final String ADJUSTER_ASSIGNED = "AdjusterAssigned";
+
+    /** Original adjuster per claim touched by an assignment, for reset(). */
+    private final Map<String, String> originalAdjuster = new ConcurrentHashMap<>();
+
+    /**
+     * Assign a Submitted or UnderReview claim to an adjuster who handles its line of business. A Submitted claim moves
+     * to UnderReview. Who may assign (claims managers) is checked by the caller: the gateway and the tool.
+     */
+    @Transactional
+    public String assign(String claimNumber, String adjusterName, String actor) {
+        String number = ClaimsRepository.normalize(claimNumber);
+        Claim claim = Claim.findById(number);
+        if (claim == null) {
+            return "No claim found with number " + number + ".";
+        }
+        if (!"Submitted".equals(claim.status) && !"UnderReview".equals(claim.status)) {
+            return "Claim " + number + " is " + claim.status + ": only a Submitted or UnderReview claim can be assigned."
+                    + " Nothing changed.";
+        }
+        Adjuster a = ADJUSTERS.stream().filter(x -> x.name().equalsIgnoreCase(adjusterName == null ? "" : adjusterName.trim()))
+                .findFirst().orElse(null);
+        if (a == null) {
+            return "No adjuster named " + adjusterName + ". Adjusters: "
+                    + ADJUSTERS.stream().map(Adjuster::name).collect(java.util.stream.Collectors.joining(", ")) + ".";
+        }
+        if (!a.lines().contains(claim.type)) {
+            return a.name() + " does not handle " + claim.type + " claims; claim " + number + " is " + claim.type
+                    + ". Nothing changed.";
+        }
+        if (a.name().equals(claim.adjuster)) {
+            return "Claim " + number + " is already assigned to " + a.name() + ".";
+        }
+        originalStatus.putIfAbsent(number, claim.status);
+        originalAdjuster.putIfAbsent(number, claim.adjuster);
+        String previous = claim.adjuster;
+        claim.adjuster = a.name();
+        claim.status = "UnderReview";
+        claim.persist();
+        String by = actor == null || actor.isBlank() ? "claims-assistant" : actor;
+        addEvent(nextEventId(), number, ADJUSTER_ASSIGNED, "Assigned to " + a.name() + " by " + by,
+                LocalDateTime.now().withNano(0));
+        LOG.warnf("ADJUSTER ASSIGNED claim=%s adjuster=%s previous=%s actor=%s", number, a.name(), previous, by);
+        return String.format("Claim %s (claimant %s, %s) assigned to %s (was %s); status UnderReview.",
+                number, claim.claimant, claim.type, a.name(), previous);
+    }
+
     static final String DOCUMENTS_FLAGGED = "DocumentsFlagged";
 
     /**
@@ -225,11 +283,13 @@ public class PayoutService {
             Claim c = Claim.findById(number);
             if (c != null) {
                 c.status = status;
+                c.adjuster = originalAdjuster.getOrDefault(number, c.adjuster);
                 c.persist();
             }
         });
         int restored = originalStatus.size();
         originalStatus.clear();
+        originalAdjuster.clear();
         approvedAmount.clear();
         LOG.infof("RESET removed %d demo events, restored %d claim statuses", removed, restored);
         return restored;
