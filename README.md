@@ -257,12 +257,17 @@ checks its start state.
   `ovnkube-node` pod (`curl -sk -m 4 https://<other node IP>:10250/healthz`, timeout = no path; `ip neigh` shows
   `INCOMPLETE`). The lab's VM network drops that pair's traffic; restarting OVN or rebooting the node does not
   help. Cordon and drain one of the two (`oc adm drain <node> --ignore-daemonsets --delete-emptydir-data`): its
-  pods move to nodes that reach everything. Stop and start that VM in the lab portal, then `oc adm uncordon` it.
+  pods move to nodes that reach everything. Stop and start that VM in the lab portal (if the path is still broken,
+  stop and start the whole cluster), then `oc adm uncordon` it.
   `maas-postgres` keeps the MaaS API keys on a volume (PVC `maas-postgres-data`), so a drain no longer loses them. If
   the keys are gone anyway (a new database), every model call answers 403: mint them again in bootstrap's order (`scripts/maas-key.sh`,
   `scripts/maas-portal-keys.sh`, `scripts/maas-tier-keys.sh`, `scripts/assistant-free-key.sh rotate`,
   `FORCE=1 scripts/maas-eval-key.sh`, `ROTATE_MAAS_KEY=1 scripts/assistant-provision.sh marcus`), delete the
   `parasol-nemo` pods and restart `portal` in `parasol-secured`, then `scripts/reset.sh`.
+* **The secured assistant stays in `Starting` after a cluster start.** `reset.sh` reports `sandbox marcus not Ready
+  after 5 min`; the OpenShell gateway log shows `decode Kubernetes sandbox launch authentication: EOF`. The sandbox
+  cannot be resumed: `openshell sandbox delete marcus --workspace parasol-assistants`, then
+  `scripts/assistant-provision.sh marcus` and `scripts/reset.sh`.
 * **After the cluster was stopped and started.** Wait until `scripts/status.sh` shows every Argo CD application
   Synced and Healthy (about 10 minutes after the API answers), then run `scripts/reset.sh` and
   `scripts/evidence/showcase4.sh state`. The reset, run as a cluster admin, replaces a gateway pod whose Kuadrant policy plugin did not load
