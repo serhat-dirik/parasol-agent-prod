@@ -222,15 +222,16 @@ spec:
           id.token.claim: 'false'
           introspection.token.claim: 'true'
     roles:
-      # What any personal assistant may ever use for its owner. Nothing that pays or approves: no tool:approve_payout,
-      # tool:approve_claim or tool:release_payment (the owner approves and pays in the portal himself).
+      # What any personal assistant may ever use for its owner: reads, plus assigning a claim to an adjuster (managers
+      # only, through the owner's roles). Nothing that pays or approves: no tool:approve_payout, tool:approve_claim or
+      # tool:release_payment (the owner approves and pays in the portal himself).
       realm:
       - name: agent-ceiling
         description: Tools a personal assistant may use for its owner (owner's roles within this, narrowed by the owner's ticks)
         composite: true
         composites:
           client:
-            parasol-secured/claims-db: [tool:get_claim, tool:list_claims_by_status, tool:get_claim_history, tool:get_claim_documents]
+            parasol-secured/claims-db: [tool:get_claim, tool:list_claims_by_status, tool:get_claim_history, tool:get_claim_documents, tool:list_adjusters, tool:assign_claim]
             parasol-secured/policy-docs: [tool:search_policies, tool:get_policy, tool:list_policies]
             parasol-secured/fraud-check: [tool:fraud_check]
             parasol-secured/knowledge-base: [tool:search_knowledge]
@@ -251,6 +252,10 @@ spec:
         - name: tool:approve_claim
           clientRole: true
         - name: tool:release_payment
+          clientRole: true
+        - name: tool:list_adjusters
+          clientRole: true
+        - name: tool:assign_claim
           clientRole: true
         parasol-secured/policy-docs:
         - name: tool:search_policies
@@ -278,11 +283,12 @@ spec:
     # The agent ceilings (what each agent may ever use on a user's behalf). Two-stage approval: approve_claim
     # and release_payment are inside the claims agent's ceiling but only reachable when the USER holds them too
     # (approve_claim: adjusters and claims-managers; release_payment: claims-managers); the fraud agent is
-    # read-only and can never approve. approve_payout (one-step payout) is granted to nobody in secured.
+    # read-only and can never approve. approve_payout (one-step payout) is granted to nobody in secured. list_adjusters
+    # and assign_claim: the portal's Assign control for claims managers (not in the chat model's tool list).
     clientScopeMappings:
       parasol-secured/claims-db:
       - client: parasol-claims-agent
-        roles: [tool:get_claim, tool:list_claims_by_status, tool:get_claim_history, tool:get_claim_documents, tool:approve_claim, tool:release_payment]
+        roles: [tool:get_claim, tool:list_claims_by_status, tool:get_claim_history, tool:get_claim_documents, tool:approve_claim, tool:release_payment, tool:list_adjusters, tool:assign_claim]
       - client: parasol-fraud-agent
         roles: [tool:get_claim, tool:get_claim_history, tool:get_claim_documents]
       parasol-secured/policy-docs:
@@ -349,6 +355,8 @@ spec:
         - tool:get_claim_documents
         - tool:approve_claim
         - tool:release_payment
+        - tool:list_adjusters
+        - tool:assign_claim
         parasol-secured/policy-docs: *id001
         parasol-secured/fraud-check: *id003
         parasol-secured/knowledge-base: *id004

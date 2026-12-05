@@ -122,11 +122,11 @@ else
   kc -X PUT "$API/clients/$u" -d "$FREE_UI" -o /dev/null -w "client assistant-ui-marcus-free update http=%{http_code}\n"
 fi
 
-# --- two-stage approval (claims-db approve_claim / release_payment): the roles, and which group holds them ---
-# adjusters approve claims; claims-managers approve and release payments; nobody keeps approve_payout (the one-step
-# payout, refused by claims-db in secured anyway).
+# --- two-stage approval (claims-db approve_claim / release_payment) and assignment (list_adjusters / assign_claim):
+# the roles, and which group holds them. adjusters approve claims; claims-managers approve, release payments and
+# assign claims; nobody keeps approve_payout (the one-step payout, refused by claims-db in secured anyway).
 CDB="$(cuuid parasol-secured/claims-db)"
-for r in tool:approve_claim tool:release_payment; do
+for r in tool:approve_claim tool:release_payment tool:list_adjusters tool:assign_claim; do
   kc -o /dev/null -w '%{http_code}' "$API/clients/$CDB/roles/$(jq -rn --arg r "$r" '$r|@uri')" | grep -q 200 || \
     kc -X POST "$API/clients/$CDB/roles" -d "$(jq -nc --arg r "$r" '{name:$r, clientRole:true}')" -o /dev/null \
       -w "role $r create http=%{http_code}\n"
@@ -142,7 +142,7 @@ group_roles() {  # $1 group  $2 add|remove  rest = claims-db role names
     -o /dev/null -w "group $g $op $* http=%{http_code}\n"
 }
 group_roles adjusters add tool:approve_claim
-group_roles claims-managers add tool:approve_claim tool:release_payment
+group_roles claims-managers add tool:approve_claim tool:release_payment tool:list_adjusters tool:assign_claim
 group_roles claims-managers remove tool:approve_payout
 
 # --- fraud-reviewers: the fraud agent acting as itself (no user: the mail guardrail's fraud review). Its service-account
@@ -168,7 +168,7 @@ ceiling() {  # $1 agent clientId  $2 tool clientId  rest = role names
 }
 ceiling parasol-claims-agent parasol-secured/claims-db \
   tool:get_claim tool:list_claims_by_status tool:get_claim_history tool:get_claim_documents \
-  tool:approve_claim tool:release_payment
+  tool:approve_claim tool:release_payment tool:list_adjusters tool:assign_claim
 ceiling parasol-claims-agent parasol-secured/policy-docs tool:search_policies tool:get_policy tool:list_policies
 ceiling parasol-claims-agent parasol-secured/fraud-check tool:fraud_check
 ceiling parasol-claims-agent parasol-secured/knowledge-base tool:search_knowledge

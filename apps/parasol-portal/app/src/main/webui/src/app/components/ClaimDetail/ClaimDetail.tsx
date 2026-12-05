@@ -90,6 +90,34 @@ const ClaimDetail: React.FunctionComponent = () => {
       .catch(() => setRelease({ state: 'error', message: 'Payment not released' }));
   };
 
+  // Claim assignment (claims managers): a Submitted or UnderReview claim goes to an adjuster of its line, on a click
+  // (assign_claim, the manager's own token through the MCP gateway).
+  const [adjusters, setAdjusters] = React.useState<{ name: string, openClaims: number }[]>([]);
+  const [assignee, setAssignee] = React.useState('');
+  const [assign, setAssign] = React.useState<{ state: 'idle' | 'pending' | 'error', message?: string }>({ state: 'idle' });
+  const assignable = isManager && (claim.status === 'Submitted' || claim.status === 'UnderReview');
+  React.useEffect(() => {
+    if (!assignable || !claim.type) { return; }
+    fetch(config.backend_api_url + `/adjusters?type=${encodeURIComponent(claim.type)}`)
+      .then(r => r.ok ? r.json() : [])
+      .then(list => setAdjusters((list as { name: string, openClaims: number }[]).filter(a => a.name !== claim.adjuster)))
+      .catch(() => setAdjusters([]));
+  }, [assignable, claim.type, claim.adjuster]);
+  const assignClaim = () => {
+    if (!assignee) { return; }
+    setAssign({ state: 'pending' });
+    fetch(config.backend_api_url + `/claims/${claimNumber}/assign`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ adjuster: assignee }),
+    })
+      .then(r => r.json().then(body => ({ ok: r.ok, body })))
+      .then(({ ok, body }) => {
+        setAssign(ok ? { state: 'idle' } : { state: 'error', message: body.result || body.error || 'Not assigned' });
+        setAssignee('');
+        setRefreshKey(k => k + 1);
+      })
+      .catch(() => setAssign({ state: 'error', message: 'Not assigned' }));
+  };
+
   React.useEffect(() => {
     axios.get(config.backend_api_url + `/claims/${claimNumber}`)
       .then((response) => { setClaim(response.data); setRefusal(null); })
@@ -194,6 +222,14 @@ const ClaimDetail: React.FunctionComponent = () => {
                 <Flex className='padding-top-25'>
                   <FlexItem><TextContent><Text><b>Amount:</b> {formatUSD(claim.amount)}</Text></TextContent></FlexItem>
                   <FlexItem><TextContent><Text><b>Adjuster:</b> {claim.adjuster}</Text></TextContent></FlexItem>
+                  {assignable && adjusters.length > 0 && <FlexItem>
+                    <select aria-label="Assign to adjuster" value={assignee} onChange={e => setAssignee(e.target.value)}>
+                      <option value="">Assign to...</option>
+                      {adjusters.map(a => <option key={a.name} value={a.name}>{a.name} ({a.openClaims} open)</option>)}
+                    </select>
+                    &nbsp;<Button variant="secondary" size="sm" isDisabled={!assignee || assign.state === 'pending'} onClick={assignClaim}>Assign</Button>
+                  </FlexItem>}
+                  {assign.state === 'error' && <FlexItem><span className='error-chip'>{assign.message}</span></FlexItem>}
                   <FlexItem><TextContent><Text><b>Incident date:</b> {claim.incidentDate}</Text></TextContent></FlexItem>
                   <FlexItem><TextContent><Text><b>Type:</b> {claim.type}</Text></TextContent></FlexItem>
                 </Flex>

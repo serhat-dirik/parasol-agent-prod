@@ -35,6 +35,7 @@ import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
+import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.MediaType;
@@ -206,6 +207,79 @@ public class ClaimResource {
             gatewayAuthz("release_payment", denied);
             return Response.status(Response.Status.BAD_GATEWAY)
                     .entity(Map.of("error", msg, "traceId", traceId)).build();
+        }
+    }
+
+    /**
+     * Claim assignment (claims managers): the adjusters for a line of business, from the {@code list_adjusters} MCP tool
+     * called with the manager's exchanged token, as [{name, openClaims}].
+     */
+    @GET
+    @Path("/adjusters")
+    @Blocking
+    public Response adjusters(@QueryParam("type") String type) {
+        if (!groups().contains("claims-managers")) {
+            return Response.status(Response.Status.FORBIDDEN).entity(Map.of("error", "claims managers only")).build();
+        }
+        forwardToken();
+        String args = type == null || type.isBlank() ? "{}" : String.format("{\"claimType\":\"%s\"}", type.replaceAll("[^a-z]", ""));
+        try {
+            String text = claimsDb.executeTool(
+                    ToolExecutionRequest.builder().name("list_adjusters").arguments(args).build()).resultText();
+            List<Map<String, Object>> out = new java.util.ArrayList<>();
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?m)^(.+?): lines (\\S+), open claims (\\d+)$")
+                    .matcher(String.valueOf(text));
+            while (m.find()) {
+                out.add(Map.of("name", m.group(1), "lines", m.group(2), "openClaims", Integer.parseInt(m.group(3))));
+            }
+            return Response.ok(out).build();
+        } catch (RuntimeException e) {
+            return Response.status(Response.Status.BAD_GATEWAY).entity(Map.of("error", String.valueOf(e.getMessage()))).build();
+        }
+    }
+
+    /**
+     * Claim assignment: a claims manager assigns a Submitted or UnderReview claim to an adjuster, on a click. The real
+     * {@code assign_claim} MCP tool is called with the manager's exchanged token (the gateway allows claims-managers);
+     * anyone else is refused here (403) and at the gateway.
+     */
+    @POST
+    @Path("/claims/{number}/assign")
+    @Blocking
+    public Response assign(@PathParam("number") String number, Map<String, String> body) {
+        String who = identity.isAnonymous() ? "anonymous" : identity.getPrincipal().getName();
+        Span root = Span.current();
+        root.setAttribute("user.id", who);
+        root.setAttribute("claim.number", number);
+        root.setAttribute("mlflow.traceTag.action", "assign_claim " + number);
+        if (!groups().contains("claims-managers")) {
+            toolCall("assign_claim", "403", who);
+            gatewayAuthz("assign_claim", true);
+            return Response.status(Response.Status.FORBIDDEN)
+                    .entity(Map.of("error", "assign_claim is not permitted for this role")).build();
+        }
+        String adjuster = body == null ? null : body.get("adjuster");
+        if (adjuster == null || adjuster.isBlank()) {
+            return Response.status(Response.Status.BAD_REQUEST).entity(Map.of("error", "adjuster missing")).build();
+        }
+        forwardToken();
+        String args = String.format("{\"claimNumber\":\"%s\",\"adjuster\":\"%s\"}", number,
+                adjuster.replace("\\", "").replace("\"", ""));
+        try {
+            String result = claimsDb.executeTool(
+                    ToolExecutionRequest.builder().name("assign_claim").arguments(args).build()).resultText();
+            toolCall("assign_claim", "200");
+            gatewayAuthz("assign_claim", false);
+            boolean done = result != null && result.contains(" assigned to ");
+            return Response.status(done ? Response.Status.OK : Response.Status.CONFLICT)
+                    .entity(Map.of("result", String.valueOf(result), "assignedBy", who)).build();
+        } catch (RuntimeException e) {
+            String msg = String.valueOf(e.getMessage());
+            boolean denied = msg.toLowerCase().contains("403");
+            toolCall("assign_claim", denied ? "403" : "200");
+            gatewayAuthz("assign_claim", denied);
+            return Response.status(denied ? Response.Status.FORBIDDEN : Response.Status.BAD_GATEWAY)
+                    .entity(Map.of("error", msg)).build();
         }
     }
 

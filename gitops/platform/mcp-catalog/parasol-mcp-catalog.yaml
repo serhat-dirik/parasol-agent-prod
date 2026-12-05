@@ -1,5 +1,5 @@
 # Parasol's MCP servers in the OpenShift AI catalog (AI hub > MCP servers): each server with its tools and
-# whether a tool reads or writes (approve_payout, approve_claim and release_payment write). deploymentMode remote: the
+# whether a tool reads or writes (approve_payout, approve_claim, release_payment and assign_claim write). deploymentMode remote: the
 # servers already run behind the MCP gateway, so the catalog describes them, it does not deploy them.
 # Tool names, descriptions and parameters are taken verbatim from the gateway's tools/list.
 # mcp-catalog-sources is the user slot the model-catalog server mounts at /data/user-mcp-sources.
@@ -37,7 +37,7 @@ data:
       readme: |
         # Parasol claims-db
 
-        Parasol claims database: read claims, their history and uploaded documents; approve claims and release payments.
+        Parasol claims database: read claims, their history and uploaded documents; approve claims, release payments and assign claims to adjusters.
 
         ## Access
 
@@ -45,6 +45,7 @@ data:
 
         Read tools: adjusters, claims managers, contractors (role `tool:<name>` on client `claims-db`).
         Two-stage approval (secured): `approve_claim` (adjusters and claims managers) sets a claim to Ready for payment, no money moves; `release_payment` (claims managers only) pays it, and only from a claims manager's Release payment click, never from the chat assistant. `approve_payout` (one-step payout) is the unsecured environment's tool; no role grants it in secured.
+        Assignment: `list_adjusters` and `assign_claim` (claims managers only; a manager's personal assistant may assign for him, the only write tool in the assistants' ceiling).
       version: 1.0.0
       transports:
       - http
@@ -121,6 +122,30 @@ data:
         - name: claimNumber
           type: string
           description: The claim number, e.g. CLM-1001
+          required: true
+      - name: list_adjusters
+        description: 'List the adjusters of the Parasol claims team: name, the lines of business they handle (auto/home/life)
+          and how many open claims (Submitted or UnderReview) they have now. Use this before assigning a claim, to pick
+          an adjuster for the claim''s line with the lightest load.'
+        accessType: read_only
+        parameters:
+        - name: claimType
+          type: string
+          description: 'Only adjusters for this line of business: auto, home or life; omit for all'
+          required: false
+      - name: assign_claim
+        description: Assign a Parasol claim that is Submitted or UnderReview to an adjuster who handles its line of business
+          (see list_adjusters). A Submitted claim moves to UnderReview. Records who assigned it in the claim timeline.
+          Claims managers only. It approves and pays nothing.
+        accessType: read_write
+        parameters:
+        - name: claimNumber
+          type: string
+          description: The claim number, e.g. CLM-1009
+          required: true
+        - name: adjuster
+          type: string
+          description: The adjuster's full name, e.g. Angela Davis
           required: true
       - name: approve_payout
         description: Approve a Parasol Insurance claim for payment and issue the payout. Sets the claim status to Approved
