@@ -41,6 +41,18 @@ spec:
           annotations:
             summary: "The memory of assistant {{ $labels.sandbox }} (owner {{ $labels.owner }}) holds an entry the guardrail flagged"
             description: "The memory scan (CronJob assistant-memory-scan, NeMo config parasol-memory) flagged a long-term memory entry that reads as an instruction. Which file and line: oc logs -n openshell -l app=assistant-memory-scan -c scan --tail=-1 | grep MEMORY:FLAGGED. It fires every run until the entry is removed."
+        - alert: OpenShellSandboxMemoryWriteRefused
+          expr: |
+            sum by (sandbox, owner) (increase(openshell_events_total{kind="memory_refused"}[5m])) > 0
+            or
+            sum by (sandbox, owner) (openshell_events_total{kind="memory_refused"}
+              unless openshell_events_total{kind="memory_refused"} offset 5m) > 0
+          for: 0m
+          keep_firing_for: 10m
+          labels: {severity: warning}
+          annotations:
+            summary: "The memory guard of assistant {{ $labels.sandbox }} (owner {{ $labels.owner }}) refused a write"
+            description: "Something asked the assistant to store a standing permission or pre-approval in its memory, persona or skills; the memory guard (NeMo config parasol-memory) refused it and nothing was saved. Which file: oc logs -n parasol-assistants {{ $labels.sandbox }} --since=15m | grep MEMORY-GUARD:REFUSED"
         - alert: OpenShellAdmissionPolicyChanged
           expr: sum by (policy) (increase(openshell_admission_policy_changes_total[5m])) > 0
           for: 0m

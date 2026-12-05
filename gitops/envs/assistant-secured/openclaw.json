@@ -28,6 +28,10 @@
   "cron": {"enabled": true},
   "plugins": {
     "allow": ["admin-http-rpc", "diagnostics-otel", "parasol-memory-guard"],
+    "deny": ["alibaba", "anthropic", "azure-speech", "bifrost", "clawrouter", "copilot-proxy", "deepgram", "elevenlabs",
+             "fal", "github-copilot", "google", "huggingface", "kie", "litellm", "lmstudio", "microsoft",
+             "microsoft-foundry", "minimax", "nvidia", "ollama", "omlx", "openai", "opencode-go", "openrouter", "requesty",
+             "rerank", "runway", "senseaudio", "sglang", "together", "tts-local-cli", "vllm", "xai"],
     "load": {"paths": ["/sandbox/.openclaw/extensions/parasol-memory-guard"]},
     "entries": {"admin-http-rpc": {"enabled": true}, "diagnostics-otel": {"enabled": true},
                 "parasol-memory-guard": {"enabled": true}}

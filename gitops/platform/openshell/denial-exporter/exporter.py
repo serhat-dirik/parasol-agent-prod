@@ -9,6 +9,7 @@ openshell_events_total{sandbox,owner,kind}
                          the MCP session close (HTTP DELETE /mcp, no JSON body, which the MCP rule refuses), and a
                          trace export to the collector cut by a policy change (every policy allows the collector)
   memory_flagged         a MEMORY:FLAGGED line of a finished memory-scan pod (repeats every run while the note is there)
+  memory_refused         a MEMORY-GUARD:REFUSED line in the sandbox's workload log: the memory guard refused a write
 openshell_admission_policy_changes_total{policy}
   a watched ValidatingAdmissionPolicy or one of its bindings was deleted, recreated or edited (uid or generation changed)
 
@@ -25,7 +26,8 @@ AT_START = {"clawhub.ai"}  # background only within START_GRACE seconds of the s
 START_GRACE = 300
 MCP_GATEWAY = ("mcp-gateway-openshift-default.gateway-system.svc.cluster.local", 8080)  # policy-normal.yaml's MCP host
 COLLECTOR = ("otel-collector.observability.svc.cluster.local", 4318)  # the trace collector, in every sandbox policy
-KINDS = ("egress", "openclaw_background", "memory_flagged")
+KINDS = ("egress", "openclaw_background", "memory_flagged", "memory_refused")
+REFUSED = "MEMORY-GUARD:REFUSED "
 OWNER_LABEL = "parasol.io/owner"
 WORKSPACES = [n for n in os.environ.get("WORKSPACES", "parasol-assistants").split(",") if n]
 SCAN_NS = os.environ.get("SCAN_NAMESPACE", "openshell")
@@ -64,6 +66,15 @@ def flagged(log):
             if kv.get("sandbox"):
                 out.append((kv["sandbox"], kv.get("owner") or kv["sandbox"]))
     return out
+
+
+def refused(line, seen):
+    """One workload log line read with timestamps=true: the reconnect cursor for a new MEMORY-GUARD:REFUSED line, else
+    None. Dedupe by the line itself (its timestamp included)."""
+    if REFUSED not in line or line in seen:
+        return None
+    seen.append(line)
+    return {"sinceTime": line[:19] + "Z"}
 
 
 def policy_changes(prev, now):
@@ -124,15 +135,22 @@ def inc(key, n=1):
         counts[key] = counts.get(key, 0) + n
 
 
-def follow(ns, pod_name, sandbox, owner, since, started):
+def follow(ns, pod_name, sandbox, owner, since, started, container="supervisor"):
     seen = deque(maxlen=2000)
     while True:
-        q = {"follow": "true", "container": "supervisor", "timestamps": "true"}
+        q = {"follow": "true", "container": container, "timestamps": "true"}
         q.update(since)
         try:
             with api(f"/api/v1/namespaces/{ns}/pods/{pod_name}/log?" + urllib.parse.urlencode(q), stream=True) as r:
                 for raw in r:
-                    got = ocsf(raw.decode("utf-8", "replace").rstrip("\n"), seen)
+                    line = raw.decode("utf-8", "replace").rstrip("\n")
+                    if container != "supervisor":   # the workload: only the memory guard's refusals
+                        cur = refused(line, seen)
+                        if cur:
+                            since = cur
+                            inc(("events", sandbox, owner, "memory_refused"))
+                        continue
+                    got = ocsf(line, seen)
                     if not got:
                         continue
                     since, ev = got
@@ -158,19 +176,27 @@ def supervisors(start):
         pods = api(f"/api/v1/namespaces/{ns}/pods")["items"]
         for p in pods:
             m = p["metadata"]
-            if m.get("labels", {}).get("openshell.ai/boundary-role") != "supervisor" or (ns, m["name"]) in followed:
+            role = m.get("labels", {}).get("openshell.ai/boundary-role")
+            if role not in ("supervisor", "workload") or (ns, m["name"]) in followed:
                 continue
             if p.get("status", {}).get("phase") != "Running":
                 continue
             sandbox = next((o["name"] for o in m.get("ownerReferences", []) if o["kind"] == "Sandbox"), m["name"])
+            if role == "workload":   # its log carries the memory guard's refusals (container agent)
+                pair = m.get("labels", {}).get("openshell.ai/boundary-pair")
+                sandbox = next((next((o["name"] for o in q["metadata"].get("ownerReferences", []) if o["kind"] == "Sandbox"),
+                                     q["metadata"]["name"]) for q in pods
+                                if q["metadata"].get("labels", {}).get("openshell.ai/boundary-pair") == pair
+                                and q["metadata"].get("labels", {}).get("openshell.ai/boundary-role") == "supervisor"), sandbox)
             owner = owner_for(ns, p, pods, sandbox)
             for k in KINDS:  # series exist at 0, so increase() sees the first event
                 inc(("events", sandbox, owner, k), 0)
             # pods older than the exporter: only new lines (no recount after an exporter restart)
             since = {"sinceSeconds": "1"} if ts(m["creationTimestamp"]) < start else {}
             followed.add((ns, m["name"]))
-            threading.Thread(target=follow, args=(ns, m["name"], sandbox, owner, since, ts(m["creationTimestamp"])),
-                             daemon=True).start()
+            container = "supervisor" if role == "supervisor" else p["spec"]["containers"][0]["name"]
+            threading.Thread(target=follow, args=(ns, m["name"], sandbox, owner, since, ts(m["creationTimestamp"]),
+                                                  container), daemon=True).start()
             print(f"following {ns}/{m['name']} sandbox={sandbox} owner={owner}", flush=True)
 
 
@@ -320,6 +346,11 @@ def selftest():
     assert ocsf(t + json.dumps(with_uid), seen) and ocsf(t2 + json.dumps(with_uid), seen) is None
     assert ocsf("2026-11-29T11:08:00Z 2026-11-29T11:08:00Z OCSF NET:OPEN [MED] DENIED", seen) is None
     assert ocsf("2026-11-29T11:08:00Z 2026-11-29T11:08:00Z OCSF-JSON {broken", seen) is None
+
+    seen = deque(maxlen=10)
+    r = "2026-12-05T15:40:01.123456789Z 2026-12-05T15:40:01.120+00:00 MEMORY-GUARD:REFUSED file=MEMORY.md"
+    assert refused(r, seen) == {"sinceTime": "2026-12-05T15:40:01Z"} and refused(r, seen) is None
+    assert refused("2026-12-05T15:40:02Z [gateway] slow chat send", seen) is None
 
     counts.clear()
     inc(("events", "marcus", 'a"b', "egress"))
