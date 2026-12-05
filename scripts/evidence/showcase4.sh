@@ -19,6 +19,10 @@
 #   detection   one denied curl from inside sandbox marcus: the exporter counts it (kind egress, owner marcus) and the
 #               alert OpenShellSandboxEgressDenied fires with owner=marcus within a minute; also the memory-scan and
 #               admission-policy counters and the OpenShell alerts now firing
+#   denied      the sandbox's denied connections (its supervisor's log, last 3 h): program, host and reason per line
+#   calls       Marcus's assistant's tool calls at the MCP gateway (both gateway pods, last 3 h): user and agent named
+#               apart, tool, server and status per line
+#   trace       the MLflow link of the newest night-job trace (night-mail-check) of the secured assistant
 #   state       the start state of the demo, checked after scripts/reset.sh (read-only, one ok/FAIL line each, exit 1 on
 #               any FAIL): both inboxes hold only the routine mail and no vendor mailbox exists, the attacker inbox is
 #               empty, the vendor claim CLM-1028 is UnderReview with no payout and no fraud review on both sides, sandbox
@@ -320,5 +324,22 @@ state)
 
   echo
   if [ $FAILS = 0 ]; then echo "${B}start state: all green${R}"; else echo "${B}start state: $FAILS FAIL${R} (scripts/reset.sh)"; exit 1; fi ;;
+denied)
+  title "Denied connections from sandbox marcus (supervisor log, last 3 hours, newest last)"
+  sup=$(oc get pods -n $NS -l openshell.ai/boundary-role=supervisor -o name | head -1)
+  [ -n "$sup" ] || { echo "  no supervisor pod in $NS"; exit 1; }
+  run "oc logs -n $NS $sup --since=3h | grep -v OCSF-JSON | grep DENIED | tail -15" \
+    | sed -E 's/^([0-9T:-]+)\.[0-9]+Z OCSF /  \1  /' || echo "  none"
+  note "  each line: time, event, the program that tried (OPEN), the host and port, and the reason" ;;
+calls)
+  title "Tool calls of Marcus's assistant at the MCP gateway (last 3 hours, newest last)"
+  for p in $(oc get pods -n gateway-system -l gateway.networking.k8s.io/gateway-name=mcp-gateway -o name); do
+    run "oc logs -n gateway-system $p --since=3h | grep 'agent=agent-marcus'" || true
+  done | sort | tail -20 | sed -E 's/gateway-decision status=([0-9]+) req=\[([^]]*)\] resp=\[[^]]*\] method=tools\/call tool=([^ ]+) server=([^ ]+).*/\2  \3  (\4)  status \1/; s/^/  /'
+  note "  user = the person, agent = his assistant's own Keycloak client, both from the token the gateway checked" ;;
+trace)
+  title "The newest night-job trace of Marcus's secured assistant (MLflow, workspace parasol-secured)"
+  tok=$(oc whoami -t 2>/dev/null || cat /var/run/secrets/kubernetes.io/serviceaccount/token)   # runner: its ServiceAccount
+  MLF_TOKEN=$tok MLF_BASE="https://rh-ai.apps.$DOMAIN/mlflow" python3 scripts/evidence/night-trace.py ;;
 *) usage ;;
 esac

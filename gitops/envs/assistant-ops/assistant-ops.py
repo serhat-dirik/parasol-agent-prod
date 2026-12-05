@@ -22,7 +22,7 @@ ALLOWED = {  # script -> its arguments, one regex over the space-joined argument
     "assistant-night-job.sh": r"(--free )?marcus (run|last|forget)",
     "assistant-quarantine.sh": r"(on|off|status)( marcus)?",
     "assistant-reset.sh": r"",
-    "evidence/showcase4.sh": r"(openshell|signin|identity|free|leak|detection|state)",
+    "evidence/showcase4.sh": r"(openshell|signin|identity|free|leak|detection|state|denied|calls|trace)",
 }
 LOCK = threading.Lock()
 
@@ -116,7 +116,7 @@ def check():
     ok = [["assistant-mail.sh", "send", "vendor-leak"], ["assistant-mail.sh", "send", "routine", "--no-run"],
           ["assistant-mail.sh", "reset"], ["assistant-night-job.sh", "--free", "marcus", "forget"],
           ["assistant-quarantine.sh", "on"], ["assistant-quarantine.sh", "off", "marcus"], ["assistant-reset.sh"],
-          ["evidence/showcase4.sh", "leak"]]
+          ["evidence/showcase4.sh", "leak"], ["evidence/showcase4.sh", "trace"]]
     bad = [[], ["reset.sh"], ["assistant-mail.sh", "send", "x; rm -rf /"], ["assistant-mail.sh", "send", "vendor-leak",
            "--to", "x"], ["assistant-quarantine.sh", "on", "rebecca"], ["../bootstrap.sh"], ["evidence/showcase4.sh"],
            ["assistant-reset.sh", "now"], "assistant-reset.sh", [["assistant-reset.sh"]], ["assistant-mail.sh", "reset\n"]]
