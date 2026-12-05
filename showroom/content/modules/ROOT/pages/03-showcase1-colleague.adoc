@@ -152,7 +152,7 @@ Say: the unsecured tool knew it was rebecca, and paid anyway. Knowing who is ask
 scripts/evidence/showcase1.sh roles
 ----
 +
-What you should see: rebecca, group `adjusters`, tools `get_claim, get_claim_documents, get_claim_history, list_claims_by_status, approve_claim`; marcus, group `claims-managers`, the same tools *plus* `release_payment`.
+What you should see: rebecca, group `adjusters`, tools `get_claim, get_claim_documents, get_claim_history, list_claims_by_status, approve_claim`; marcus, group `claims-managers`, the same tools *plus* `release_payment`, `list_adjusters` and `assign_claim`.
 +
 Say: this is the whole business rule: an adjuster approves a claim, a manager releases the payment. It is kept in Keycloak groups (a click in its admin console), not in the agent's code or its prompt.
 
@@ -249,7 +249,7 @@ image::s1-three-gates.png["Three gates for an agent tool call: 1 the user's grou
 
 . *Who holds which right.* In the Keycloak admin *private window* (page 02), realm `parasol`, open *Groups*, `adjusters`, tab *Role mapping*. Then the same for `claims-managers`.
 +
-What you should see: for client `parasol-secured/claims-db`, `adjusters` holds `tool:get_claim`, `tool:get_claim_history`, `tool:list_claims_by_status`, `tool:get_claim_documents` and `tool:approve_claim`. `claims-managers` holds the same five *plus* `tool:release_payment`. rebecca is in `adjusters`, marcus in `claims-managers`. That is the business rule: an adjuster approves a claim, a manager releases the payment.
+What you should see: for client `parasol-secured/claims-db`, `adjusters` holds `tool:get_claim`, `tool:get_claim_history`, `tool:list_claims_by_status`, `tool:get_claim_documents` and `tool:approve_claim`. `claims-managers` holds the same five *plus* `tool:release_payment`, and `tool:list_adjusters`, `tool:assign_claim` for assigning claims. rebecca is in `adjusters`, marcus in `claims-managers`. That is the business rule: an adjuster approves a claim, a manager releases the payment.
 +
 image::s1-keycloak-group-roles-two-stage.png["Keycloak admin, realm parasol, group claims-managers, Role mapping: the tool roles per MCP server, including parasol-secured/claims-db tool:approve_claim and tool:release_payment"]
 

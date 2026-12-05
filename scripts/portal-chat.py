@@ -10,6 +10,7 @@ the user is viewing ({claimNumber, query}, a new connection = a fresh conversati
                                                                "answer": ..., "error": ..., "trace": ...}
   portal-chat.py <host> <user> get /api/claims/CLM-1029     -> {"status": 403, "body": ...}
   portal-chat.py <host> <user> post /api/claims/CLM-1001/release -> {"status": 200, "body": ...}
+  portal-chat.py <host> <user> post /api/claims/CLM-1003/assign '{"adjuster":"Rebecca Torres"}'   (optional JSON body)
 """
 import base64, http.cookiejar, html, json, os, re, socket, ssl, struct, sys, urllib.error, urllib.parse, urllib.request
 
@@ -108,8 +109,10 @@ if __name__ == "__main__":
         print(json.dumps(summary(ws_ask(host, jar, sys.argv[4], sys.argv[5] if len(sys.argv) > 5 else None))))
     else:
         try:
+            body = sys.argv[5].encode() if cmd == "post" and len(sys.argv) > 5 else b""
             req = urllib.request.Request(f"https://{host}{sys.argv[4]}", method="POST" if cmd == "post" else "GET",
-                                         data=b"" if cmd == "post" else None)
+                                         data=body if cmd == "post" else None,
+                                         headers={"Content-Type": "application/json"} if body else {})
             r = op.open(req, timeout=60)
             status, body = r.status, r.read().decode()
         except urllib.error.HTTPError as e:

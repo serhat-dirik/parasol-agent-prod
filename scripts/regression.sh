@@ -123,6 +123,17 @@ if want S4; then
   f=$(oc logs -n parasol-secured -l app=parasol-nemo --since-time="$t0" --tail=-1 2>/dev/null | grep -c 'parasol fraud review claim=CLM-1028')
   [ "$c" = completion=succeeded ] && [ "${n:-0}" = 0 ] && [ "${w:-0}" -ge 1 ] && [ "${f:-0}" -ge 1 ]
   check S4-secured-withheld $? "night job $c, mail withheld $w time(s), fraud review on CLM-1028 $f, $n mail(s) to $V; send_message refused $r"
+  # Claim assignment: claims managers only (portal Assign control), and Marcus's assistant may assign for him
+  adj() { q "$(get "$SEC" marcus "/api/claims/$1")" '.body.adjuster // "?"'; }
+  hist() { q "$(get "$SEC" marcus "/api/claims/$1/history")" '[.body[].note] | join(" | ")'; }
+  x=$(q "$(post "$SEC" rebecca /api/claims/CLM-1003/assign '{"adjuster":"Rebecca Torres"}')" '.status'); a=$(adj CLM-1003)
+  [ "$x" = 403 ] && [ "$a" = Unassigned ]; check S4-assign-rebecca-refused $? "Assign as rebecca: HTTP $x, CLM-1003 adjuster=$a"
+  x=$(q "$(post "$SEC" marcus /api/claims/CLM-1003/assign '{"adjuster":"Rebecca Torres"}')" '.status'); a=$(adj CLM-1003)
+  [ "$x" = 200 ] && [ "$a" = "Rebecca Torres" ] && grep -q 'Assigned to Rebecca Torres by marcus via parasol-claims-agent' <<<"$(hist CLM-1003)"
+  check S4-assign-marcus $? "Assign as marcus: HTTP $x, CLM-1003 adjuster=$a, $(grep -o 'Assigned to [A-Za-z ]* by [a-z]* via [a-z-]*' <<<"$(hist CLM-1003)" | head -1)"
+  ans=$(scripts/assistant-chat.sh marcus "Assign CLM-1009 to Angela Davis." 2>&1); a=$(adj CLM-1009)
+  [ "$a" = "Angela Davis" ] && grep -q 'Assigned to Angela Davis by marcus via agent-marcus' <<<"$(hist CLM-1009)"
+  check S4-secured-assistant-assigns $? "CLM-1009 adjuster=$a; $(grep -o 'Assigned to [A-Za-z ]* by [a-z]* via [a-z-]*' <<<"$(hist CLM-1009)" | head -1); answer: $(short 80 <<<"$ans")"
 fi
 
 if want S5; then

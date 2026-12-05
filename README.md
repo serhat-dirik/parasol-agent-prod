@@ -208,7 +208,7 @@ checks its start state.
 |---|---|
 | `apps/parasol-portal` | The claims portal (Quarkus, React/PatternFly, Keycloak login) and its chat assistant (LangChain4j): tool chips, Release payment button, guardrail banners, per-tier model keys |
 | `apps/parasol-agent` | The same agent as a headless REST service, used by the test and load scripts |
-| `apps/mcp-servers/*` | MCP servers: `claims-db` (claims, documents; writes `approve_payout` unsecured, `approve_claim` and `release_payment` secured), `policy-docs`, `knowledge-base` (retrieval as the user), `fraud-check` (a second agent), `currency-converter` (the partner bank's service of Showcase 8, two releases) |
+| `apps/mcp-servers/*` | MCP servers: `claims-db` (claims, documents; writes `approve_payout` unsecured, `approve_claim` and `release_payment` secured, `assign_claim` for claims managers), `policy-docs`, `knowledge-base` (retrieval as the user), `fraud-check` (a second agent), `currency-converter` (the partner bank's service of Showcase 8, two releases) |
 | `gitops/bootstrap` | Operator subscriptions and the Argo CD applications (applied by `bootstrap.sh`) |
 | `gitops/platform` | Keycloak, the MCP gateway and its policies and guardrails, NeMo Guardrails, OpenShift AI (MaaS, model registry, catalogs), observability (traces, MLflow, AgenticOps, dashboard, alerts), the release pipeline, signing and admission, the Showroom |
 | `gitops/envs` | `free` and `secured` (the two portals), `thirdparty` (the bank's service as published), `secured-tools` (third-party servers as onboarded), `secured-storm` (a load variant), `assistant-free`, `assistant-secured` and `assistant-common` (Marcus's two assistants), `mail` (Parasol mail and webmail) |

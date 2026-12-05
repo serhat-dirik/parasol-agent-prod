@@ -19,7 +19,7 @@ The Parasol claims portal is a Quarkus backend with a React/PatternFly front end
 
 Its tools come from MCP servers:
 
-* *claims-db*: read a claim and its history, read the documents attached to it (`get_claim_documents`), and the writes: in the unsecured portal `approve_payout` (pays at once); in the secured portal two stages, `approve_claim` (the claim is valid, *Ready for payment*, no money moves) and `release_payment` (pays; claims managers only, from the claim page).
+* *claims-db*: read a claim and its history, read the documents attached to it (`get_claim_documents`), and the writes: in the unsecured portal `approve_payout` (pays at once); in the secured portal two stages, `approve_claim` (the claim is valid, *Ready for payment*, no money moves) and `release_payment` (pays; claims managers only, from the claim page); claims managers also assign claims to adjusters (`list_adjusters`, `assign_claim`).
 * *policy-docs*: read the Parasol policy documents.
 * *fraud-check* (secured only): a second agent behind the same gateway that scores a claim's fraud risk.
 
@@ -57,7 +57,7 @@ Keycloak realm `parasol`. Passwords equal the usernames; these users exist only 
 
 |`marcus`
 |claims manager
-|Approves claims and releases payments (Keycloak roles `tool:approve_claim`, `tool:release_payment`).
+|Approves claims, releases payments and assigns claims to adjusters (Keycloak roles `tool:approve_claim`, `tool:release_payment`, `tool:list_adjusters`, `tool:assign_claim`).
 
 |`nina.contractor`
 |night-shift contractor
