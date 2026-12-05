@@ -55,6 +55,7 @@ spec:
             - --cookie-secure=true
             - --reverse-proxy=true
             - --skip-provider-button=true
+            - --api-route=^/(healthz|sw\.js|favicon\.ico)   # background requests get 401, never a sign-in of their own
           envFrom:
             - configMapRef: {name: assistant-env}   # OAUTH2_PROXY_OIDC_ISSUER_URL, OAUTH2_PROXY_REDIRECT_URL
           volumeMounts:
