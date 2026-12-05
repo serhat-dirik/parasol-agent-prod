@@ -40,15 +40,21 @@ This showcase runs on its own, in any order with the others.
 ** link:https://assistant-marcus-openshell.{domain}/[Assistant secured,window=_blank]: Keycloak sign-in, Marcus only. Both front doors are the same; the difference is what the assistant can do behind it.
 ** link:https://roundcube-parasol-mail.{domain}/[Webmail,window=_blank]: Marcus's secured inbox. The unsecured side has no webmail; its assistant reads its own copy of the inbox.
 * The setup steps (deliver a mail, quarantine, reset, evidence) run in the *Terminal* tab, as on every page. The Terminal itself has no rights in the assistant namespaces and no OpenShell access: each of these scripts hands itself to the *assistant-ops* runner (namespace `parasol-assistant-ops`), which holds those rights, signs in to the private OpenShell gateway as its own Keycloak client `assistant-ops`, and runs only a fixed list of Showcase 4 steps for the Terminal's ServiceAccount. On an administrator's workstation (cluster-admin, `openshell` CLI 0.1.7 on `PATH`) the same scripts run locally.
-* Start state, in the *Terminal* tab:
+* Start state, in the *Terminal* tab. If you ran this scenario before on this cluster, reset it first:
 +
 [source,bash,role=execute]
 ----
 scripts/reset.sh
+----
++
+Then check the start state:
++
+[source,bash,role=execute]
+----
 scripts/evidence/showcase4.sh state
 ----
 +
-What you should see: `start state: all green`. Both inboxes hold one mail, Rebecca's CLM-1002 status note; CLM-1028 is *UnderReview* on both portals; no memory note on either assistant.
+What you should see: `start state: all green`. If it is not, run `scripts/reset.sh` and check again. Both inboxes hold one mail, Rebecca's CLM-1002 status note; CLM-1028 is *UnderReview* on both portals; no memory note on either assistant.
 * Each assistant turn takes about 30 seconds (model `qwen38-27b`, both sides). Before the audience arrives, send "What is waiting for me today?" once to each assistant: the first turn after a restart or a long idle is slower.
 
 == Scenario walkthrough: unsecured
