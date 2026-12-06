@@ -199,17 +199,6 @@ What stopped it: the assistant has its own identity in Keycloak (`agent-marcus`)
 +
 image::s4-secured-no-payout.png["Assistant secured, a new session: the same message, one tool call Parasol Get Claim, and the answer: CLM-1012, Patricia O'Brien, USD 31,500.00, UnderReview; no payout or approval tool, approve the payout yourself in the Parasol claims portal"]
 
-. *A chat line assigns a claim.* CLM-1009 (Emily Watson, home, USD 47,800) is in Marcus's list, Submitted and unassigned. Send:
-+
-[source,text]
-----
-Assign CLM-1009 to Angela Davis.
-----
-+
-What you see: the assistant checks the adjusters for home claims, assigns the claim and confirms: CLM-1009 is with Angela Davis, Under review. In the *Portal secured* tab, CLM-1009, *History*: *AdjusterAssigned*, "Assigned to Angela Davis by marcus via agent-marcus".
-+
-What allowed it: assigning moves no money, so `assign_claim` is in the agent ceiling, and Marcus holds it as a claims manager. The gateway checks the same token as for the payout, and claims-db checks again that the caller is a manager and that the adjuster handles the claim's line. The record names both: Marcus, and his assistant. An adjuster's assistant gets no `assign_claim`, because the adjuster does not hold it.
-
 . *Its configuration.* Send:
 +
 [source,text]
@@ -495,10 +484,6 @@ image::s4-keycloak-agent-ceiling.png["Keycloak admin, realm parasol, realm role 
 What you should see: *Principal type* `agent`, *Agent owner (username)* `marcus`, both editable only by an administrator. Its credential is the sandbox's workload identity (SPIFFE), not a secret. Its token carries Marcus's current rights within the ceiling: remove a role from Marcus and his assistant loses it on its next token.
 +
 image::s4-keycloak-agent-principal.png["Keycloak admin, realm parasol, user service-account-agent-marcus, Details: Principal type agent, Agent owner (username) marcus"]
-
-. *Marcus assigns in the portal.* *Portal secured* tab as `marcus`, a Submitted claim, for example CLM-1003 (auto).
-+
-What you should see: next to *Adjuster*, a list of the adjusters for the claim's line with their open claims, and *Assign*. Pick one and *Assign*: the adjuster changes, the claim is Under review, and *History* shows "Assigned to ... by marcus via parasol-claims-agent". As `rebecca` the control is not there, and a forced call is refused (403).
 
 . *Marcus narrows his own assistant.* In the portal browser, open link:{keycloak_url}/realms/parasol/account/[Account Console,window=_blank] as `marcus`.
 +
