@@ -1,6 +1,8 @@
 {{- /* The app-of-apps: apps/*.yaml as they are, with ${VAR} replaced from .Values.env (only the appsEnv names) */}}
 {{- define "parasol.subst" -}}
-{{- $s := .s -}}
+{{- /* Child app health does not hold up the root sync: steps that need a component wait for it themselves, and some
+     apps only turn healthy after a PostSync step (the portals need the OIDC Secret from step identities). */}}
+{{- $s := replace "\n  annotations:\n" "\n  annotations:\n    argocd.argoproj.io/ignore-healthcheck: \"true\"\n" .s -}}
 {{- range .root.Values.appsEnv -}}
 {{- $s = replace (printf "${%s}" .) (toString (index $.root.Values.env . | default "")) $s -}}
 {{- end -}}
