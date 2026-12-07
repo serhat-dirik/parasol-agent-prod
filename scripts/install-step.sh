@@ -125,6 +125,16 @@ release)
   ;;
 assistant)
   log "Showcase 4: Marcus's personal assistant (OpenShell sandbox, sign-in client, MaaS key in its provider, night job)"
+  # Argo CD keeps the cluster's API list it read before the Agent Sandbox CRDs existed, so the OpenShell chart's preflight
+  # fails (sync Unknown) until the application controller restarts.
+  if [ "$(oc get application platform-openshell-gateway -n openshift-gitops -o jsonpath='{.status.sync.status}')" = Unknown ]; then
+    echo "platform-openshell-gateway does not render (Argo CD's API list predates the Agent Sandbox CRDs): restarting the application controller"
+    oc delete pod openshift-gitops-application-controller-0 -n openshift-gitops >/dev/null
+    oc rollout status sts/openshift-gitops-application-controller -n openshift-gitops --timeout=300s >/dev/null; sleep 30
+    oc annotate application platform-openshell-gateway -n openshift-gitops argocd.argoproj.io/refresh=hard --overwrite >/dev/null
+  fi
+  for i in $(seq 1 60); do oc get statefulset openshell -n openshell >/dev/null 2>&1 && break
+    echo "$(date +%T) waiting for the OpenShell gateway (Argo platform-openshell-gateway) ($i/60)"; sleep 10; done
   oc rollout status statefulset/openshell -n openshell --timeout=600s >/dev/null 2>&1 || true
   scripts/assistant-provision.sh marcus || warn "Marcus's assistant not provisioned" "./install.sh --step assistant"
   ;;
