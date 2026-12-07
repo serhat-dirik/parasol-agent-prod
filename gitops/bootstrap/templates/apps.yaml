@@ -1,0 +1,18 @@
+{{- /* The app-of-apps: apps/*.yaml as they are, with ${VAR} replaced from .Values.env (only the appsEnv names) */}}
+{{- define "parasol.subst" -}}
+{{- $s := .s -}}
+{{- range .root.Values.appsEnv -}}
+{{- $s = replace (printf "${%s}" .) (toString (index $.root.Values.env . | default "")) $s -}}
+{{- end -}}
+{{- $s -}}
+{{- end }}
+{{- range $path, $_ := .Files.Glob "apps/*.yaml" }}
+{{- if ne (base $path) "kustomization.yaml" }}
+---
+{{ include "parasol.subst" (dict "root" $ "s" ($.Files.Get $path)) }}
+{{- end }}
+{{- end }}
+{{- if .Values.keycloakInstance }}
+---
+{{ include "parasol.subst" (dict "root" $ "s" (.Files.Get "optional/platform-keycloak-instance.yaml")) }}
+{{- end }}

@@ -1,0 +1,4 @@
+apiVersion: v2
+name: parasol-install
+description: Root Application parasol (install.sh). The installer image and Jobs, and the app-of-apps in apps/.
+version: 1.0.0

@@ -1,0 +1,23 @@
+# Set by install.sh (spec.source.helm.valuesObject of the root Application parasol); nothing here is a secret.
+env: {}                  # install-values: settings and derived names (CLUSTER_DOMAIN, REPO_URL, AGENT_MODEL, ...)
+keycloakInstance: false  # true: no lab Keycloak in namespace keycloak, deploy this demo's own (optional/)
+
+# The variables substituted in apps/*.yaml and optional/*.yaml, as bootstrap.sh's envsubst did
+appsEnv: [CLUSTER_DOMAIN, REPO_URL, REPO_REVISION, AGENT_ENDPOINT, AGENT_MODEL, AGENT_MODEL_NAME, AGENT_HOST, AGENT_PORT,
+          JUDGE_MODEL, JUDGE_MODEL_NAME, JUDGE_HOST, KEYCLOAK_INTERNAL_URL]
+
+# One hook Job per step (scripts/install-step.sh <name>). Sync hooks run before the Applications (waves 0 to 7),
+# PostSync hooks after them, each in wave order. deadline: expected window + 50 percent, in seconds.
+steps:
+  - {name: operators,    hook: Sync,     wave: -8, deadline: 2700}
+  - {name: secrets,      hook: Sync,     wave: -7, deadline: 900}
+  - {name: keycloak,     hook: Sync,     wave: -6, deadline: 900}
+  - {name: rhoai,        hook: Sync,     wave: -5, deadline: 3600}
+  - {name: images,       hook: PostSync, wave: 1,  deadline: 3600}
+  - {name: identities,   hook: PostSync, wave: 2,  deadline: 1800}
+  - {name: maas,         hook: PostSync, wave: 3,  deadline: 3600}
+  - {name: supply-chain, hook: PostSync, wave: 4,  deadline: 2700}
+  - {name: demo,         hook: PostSync, wave: 5,  deadline: 3600}
+  - {name: release,      hook: PostSync, wave: 6,  deadline: 3600}
+  - {name: assistant,    hook: PostSync, wave: 7,  deadline: 1800}
+  - {name: status,       hook: PostSync, wave: 8,  deadline: 600}

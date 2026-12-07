@@ -1,0 +1,72 @@
+{{- $img := "image-registry.openshift-image-registry.svc:5000" }}
+{{- $sc := dict "allowPrivilegeEscalation" false "capabilities" (dict "drop" (list "ALL")) "runAsNonRoot" true "seccompProfile" (dict "type" "RuntimeDefault") }}
+# Waits for the installer image: starts a build when there is no image and none is running (cluster CLI image).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: install-image
+  namespace: parasol-install
+  annotations:
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: "-9"
+spec:
+  backoffLimit: 1
+  activeDeadlineSeconds: 1800
+  template:
+    spec:
+      serviceAccountName: installer
+      restartPolicy: Never
+      containers:
+        - name: image
+          image: {{ $img }}/openshift/cli:latest
+          command: [bash, -c]
+          args:
+            - |
+              for i in $(seq 1 80); do
+                oc get istag installer:latest -n parasol-install >/dev/null 2>&1 && { echo "installer image ready"; exit 0; }
+                active=$(oc get builds -n parasol-install -l buildconfig=installer -o jsonpath='{range .items[*]}{.status.phase}{"\n"}{end}' | grep -cE '^(New|Pending|Running)$')
+                [ "$active" = 0 ] && oc start-build installer -n parasol-install
+                echo "$(date +%T) waiting for the installer image build ($i/80)"; sleep 20
+              done
+              oc logs bc/installer -n parasol-install --tail=30; exit 1
+          securityContext: {{ toJson $sc }}
+{{- range .Values.steps }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: install-{{ .name }}
+  namespace: parasol-install
+  annotations:
+    argocd.argoproj.io/hook: {{ .hook }}
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: {{ .wave | quote }}
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: {{ .deadline }}
+  template:
+    metadata:
+      labels: {parasol-install/step: {{ .name }}}
+    spec:
+      serviceAccountName: installer
+      restartPolicy: Never
+      containers:
+        - name: step
+          image: {{ $img }}/parasol-install/installer:latest
+          imagePullPolicy: Always
+          command: [bash, -c]
+          args:
+            - |
+              set -e
+              t=/var/run/secrets/kubernetes.io/serviceaccount
+              oc login --server=https://kubernetes.default.svc --token="$(cat $t/token)" --certificate-authority=$t/ca.crt >/dev/null
+              git clone -q --depth 1 -b "$REPO_REVISION" "$REPO_URL" /work/repo
+              exec /work/repo/scripts/install-step.sh {{ .name }}
+          env: [{name: HOME, value: /work}]
+          envFrom: [{configMapRef: {name: install-values}}, {secretRef: {name: install-secrets}}]
+          resources: {requests: {cpu: 100m, memory: 256Mi}, limits: {memory: 1Gi}}
+          securityContext: {{ toJson $sc }}
+          volumeMounts: [{name: work, mountPath: /work}]
+      volumes: [{name: work, emptyDir: {}}]
+{{- end }}

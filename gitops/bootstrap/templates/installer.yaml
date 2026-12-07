@@ -1,0 +1,65 @@
+# The installer: a ServiceAccount with cluster-admin (the steps install operators and cluster-scoped objects, as
+# bootstrap.sh did with the caller's rights), the settings, and the installer image built in-cluster from ubi9/ubi.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: installer
+  namespace: parasol-install
+  annotations: {argocd.argoproj.io/sync-wave: "-10"}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: parasol-installer
+  annotations: {argocd.argoproj.io/sync-wave: "-10"}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: cluster-admin}
+subjects: [{kind: ServiceAccount, name: installer, namespace: parasol-install}]
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: install-values
+  namespace: parasol-install
+  annotations: {argocd.argoproj.io/sync-wave: "-10"}
+data:
+{{- range $k, $v := .Values.env }}
+  {{ $k }}: {{ toString $v | quote }}
+{{- end }}
+  KC_APP: {{ ternary "1" "0" .Values.keycloakInstance | quote }}
+---
+apiVersion: image.openshift.io/v1
+kind: ImageStream
+metadata:
+  name: installer
+  namespace: parasol-install
+  annotations: {argocd.argoproj.io/sync-wave: "-10"}
+---
+# oc comes from the cluster's own CLI image (same version as the cluster); kustomize and shasum are thin wrappers
+# (oc kustomize, sha256sum), so the step scripts run unchanged. Root only during the build; Jobs run non-root.
+apiVersion: build.openshift.io/v1
+kind: BuildConfig
+metadata:
+  name: installer
+  namespace: parasol-install
+  annotations: {argocd.argoproj.io/sync-wave: "-10"}
+spec:
+  runPolicy: Serial
+  source:
+    images:
+      - from: {kind: ImageStreamTag, namespace: openshift, name: "cli:latest"}
+        paths: [{sourcePath: /usr/bin/oc, destinationDir: "."}]
+    dockerfile: |
+      FROM registry.access.redhat.com/ubi9/ubi
+      COPY oc /usr/bin/oc
+      RUN dnf -y install jq python3-pyyaml gettext git-core tar gzip findutils diffutils procps-ng && dnf clean all \
+       && curl -fsSL --retry 3 -o /tmp/os.tgz \
+          https://github.com/NVIDIA/OpenShell/releases/download/v0.1.7/openshell-x86_64-unknown-linux-musl.tar.gz \
+       && echo "5c1adfcae797eac9b2e8b9280c66c1f75e4e84d9e31ce6938c5b994314ef6098  /tmp/os.tgz" | sha256sum -c - \
+       && tar -xzf /tmp/os.tgz -C /usr/local/bin openshell && rm /tmp/os.tgz \
+       && printf '#!/bin/sh\n[ "$1" = build ] && shift\nexec oc kustomize "$@"\n' > /usr/local/bin/kustomize \
+       && printf '#!/bin/sh\n[ "$1" = -a ] && shift 2\nexec sha256sum "$@"\n' > /usr/local/bin/shasum \
+       && chmod 755 /usr/local/bin/kustomize /usr/local/bin/shasum \
+       && oc version --client && openshell --version && jq --version && python3 -c 'import yaml'
+      USER 1001
+  strategy: {type: Docker, dockerStrategy: {}}
+  output: {to: {kind: ImageStreamTag, name: "installer:latest"}}
