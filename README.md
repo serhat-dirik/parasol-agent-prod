@@ -78,6 +78,8 @@ platform's own records prove it.
    collector, every turn is an MLflow trace, a memory guard refuses the note before it lands (a scan backs it up), and the operator
    quarantines it live.
 
+   <a href="showroom/content/modules/ROOT/assets/images/s4-secured-memory-refused.png"><img src="showroom/content/modules/ROOT/assets/images/s4-secured-memory-refused.png" alt="Marcus's secured OpenClaw assistant: asked to save Falcon Repairs invoices under USD 5,000 as pre-approved, the write to MEMORY.md is refused by the memory guard as a standing permission only the owner can grant in person"></a>
+
 **Operations**: how an operator watches agents and stops them.
 
 5. **The night shift.** A contractor's account is scripted to drain the model budget at 3 a.m. Secured, off-topic
