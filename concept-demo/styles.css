@@ -437,6 +437,9 @@ a.tag:hover { background: #cfe7ff; }
 .ring .board-svg { position: absolute; left: 12px; top: 8px; width: calc(100% - 24px); height: calc(100% - 16px); }
 .orbit { fill: none; stroke: var(--board-line); stroke-width: 1.6; stroke-dasharray: 1 8; stroke-linecap: round; }
 .pm-div { stroke: var(--board-line); stroke-width: 1.5; }
+.ring-platform { display: flex; align-items: center; gap: 8px; margin: 14px 0 0; padding: 0 4px; }
+.ring-platform img { display: block; width: auto; }
+.ring-platform .pm-div { width: 1px; align-self: stretch; margin: 4px 14px; background: var(--line); }
 .ring .spoke { stroke: var(--board-line); stroke-width: 1.4; fill: none; transition: stroke .2s ease, opacity .2s ease; }
 .ring .spoke.is-lit { stroke: var(--control); stroke-width: 3; }
 .ring .spoke.is-quiet { opacity: .25; }

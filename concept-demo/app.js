@@ -126,14 +126,24 @@
     if (line) out.push(line);
     return out;
   }
-  /* the platform under the ring: the two product logos (img/, reverse versions for the dark board), named by site.platform */
+  /* the platform: the Red Hat OpenShift icon and wordmark, then Red Hat AI (img/), named by site.platform for screen readers.
+     The Red Hat AI letters are kept no taller than the OpenShift ones. Reverse (white) versions on the dark board. */
+  var PM = { icon: 44, word: 40, wordAR: 157.5 / 66.5, ai: 24, aiAR: 900 / 181 };
   function platformMark() {
-    var y = 560, h = 44, os = { w: h * 229 / 76 }, ai = { h: 33 }; ai.w = ai.h * 1910 / 384;
-    var gap = 44, x0 = RC.x - (os.w + gap + ai.w) / 2;
+    var y = 560, ww = PM.word * PM.wordAR, aw = PM.ai * PM.aiAR, gap = 40;
+    var x0 = RC.x - (PM.icon + 10 + ww + gap + aw) / 2, xd = x0 + PM.icon + 10 + ww + gap / 2;
     return '<g class="pmark" role="img" aria-label="' + esc(D.site.platform) + '">' +
-      '<image href="img/logo-openshift-reverse.svg" x="' + x0 + '" y="' + y + '" width="' + os.w + '" height="' + h + '"/>' +
-      '<path class="pm-div" d="M' + (x0 + os.w + gap / 2) + ' ' + (y + 4) + ' V' + (y + h - 4) + '"/>' +
-      '<image href="img/logo-redhat-ai-reverse.png" x="' + (x0 + os.w + gap) + '" y="' + (y + (h - ai.h) / 2) + '" width="' + ai.w + '" height="' + ai.h + '"/></g>';
+      '<image href="img/logo-openshift-icon.svg" x="' + x0 + '" y="' + y + '" width="' + PM.icon + '" height="' + PM.icon + '"/>' +
+      '<image href="img/openshift-wordmark-reverse.svg" x="' + (x0 + PM.icon + 10) + '" y="' + (y + (PM.icon - PM.word) / 2) + '" width="' + ww + '" height="' + PM.word + '"/>' +
+      '<path class="pm-div" d="M' + xd + ' ' + (y + 4) + ' V' + (y + PM.icon - 4) + '"/>' +
+      '<image href="img/logo-redhat-ai-reverse.png" x="' + (xd + gap / 2) + '" y="' + (y + (PM.icon - PM.ai) / 2) + '" width="' + aw + '" height="' + PM.ai + '"/></g>';
+  }
+  function platformRow() {   // the same, in the narrow list view (light background), at 70 %
+    var k = 0.7;
+    return '<p class="ring-platform" role="img" aria-label="' + esc(D.site.platform) + '">' +
+      '<img src="img/logo-openshift-icon.svg" alt="" height="' + PM.icon * k + '">' +
+      '<img src="img/openshift-wordmark.svg" alt="" height="' + PM.word * k + '">' +
+      '<span class="pm-div"></span><img src="img/logo-redhat-ai.png" alt="" height="' + PM.ai * k + '"></p>';
   }
   function ring() {
     var ag = D.site.agent;
@@ -150,7 +160,7 @@
         '<circle class="rn-b" cx="' + x + '" cy="' + y + '" r="38"/>' + icoAt(c.icon, x, y, 40) + label + '</a>';
     }).join('');
     var list = '<div class="ring-list"><p class="ring-agent">' + ico('agent', 34) + '<span><b>' + esc(ag.title) + '</b> ' + esc(ag.line + '. ' + ag.more) + '</span></p>' + D.capabilities.map(function (c) {
-      return '<a class="capbtn capbtn-ico" href="#/c/' + c.n + '" data-part="c' + c.n + '">' + ico(c.icon, 26) + '<span><b>' + esc(c.name) + '</b>' + esc(c.short) + '</span></a>'; }).join('') + '</div>';
+      return '<a class="capbtn capbtn-ico" href="#/c/' + c.n + '" data-part="c' + c.n + '">' + ico(c.icon, 26) + '<span><b>' + esc(c.name) + '</b>' + esc(c.short) + '</span></a>'; }).join('') + platformRow() + '</div>';
     return '<div id="ring"><div class="board ring"><svg class="board-svg" viewBox="0 0 1140 624" role="img" aria-label="One agent and the platform controls around it">' +
       '<defs><radialGradient id="glow" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#6ec6ff" stop-opacity=".30"/><stop offset="100%" stop-color="#6ec6ff" stop-opacity="0"/></radialGradient></defs>' +
       '<ellipse class="orbit" cx="' + RC.x + '" cy="' + RC.y + '" rx="300" ry="196"/>' +
