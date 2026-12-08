@@ -58,7 +58,7 @@ export AGENT_MODEL="${AGENT_MODEL:-qwen3-14b}"
 # agent endpoint/key follow AGENT_MODEL, so another model from the file can be chosen at source time
 _pair="$(printf '%s' "$_MODEL_PAIRS" | tr ';' '\n' | grep -i "^${AGENT_MODEL}=" | head -1)"
 [ -n "$_pair" ] && export AGENT_ENDPOINT="$(printf '%s' "$_pair" | cut -d= -f2- | cut -d'|' -f1)" AGENT_KEY="$(printf '%s' "$_pair" | cut -d'|' -f2)"
-# Kubernetes object names of the models (DNS-1123 forms, derived as in bootstrap.sh)
+# Kubernetes object names of the models (DNS-1123 forms, derived as in install.sh)
 _dns() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g' | cut -c1-63 | sed -E 's/^-+|-+$//g'; }
 export AGENT_MODEL_NAME="$(_dns "$AGENT_MODEL")" GUARD_MODEL_NAME="$(_dns "$GUARD_MODEL")" JUDGE_MODEL_NAME="$(_dns "$JUDGE_MODEL")"
 export ASSISTANT_MODEL_NAME="$(_dns "assistant-$ASSISTANT_MODEL")"   # own MaaS object, distinct from the judge's

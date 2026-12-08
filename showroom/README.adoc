@@ -20,7 +20,7 @@ showroom/
 
 The cockpit frames every tab in an iframe: the two portals, the platform consoles and the
 Terminal. The consoles normally refuse framing; `scripts/showroom-framing.sh` (run by
-`bootstrap.sh`) rewrites X-Frame-Options and the CSP `frame-ancestors` on the default
+`install.sh`) rewrites X-Frame-Options and the CSP `frame-ancestors` on the default
 IngressController so that only this Showroom may frame them. The OpenShift sign-in page is a
 passthrough route and cannot be framed: sign in once in a normal browser tab first.
 

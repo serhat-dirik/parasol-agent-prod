@@ -80,8 +80,7 @@ export JUDGE_MODEL="${JUDGE_MODEL:-gpt-oss-120b}" ASSISTANT_MODEL="${ASSISTANT_M
 dns_name() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g' | cut -c1-63 | sed -E 's/^-+|-+$//g'; }
 AGENT_MODEL_NAME="$(dns_name "$AGENT_MODEL")" GUARD_MODEL_NAME="$(dns_name "$GUARD_MODEL")" JUDGE_MODEL_NAME="$(dns_name "$JUDGE_MODEL")"
 ASSISTANT_MODEL_NAME="$(dns_name "assistant-$ASSISTANT_MODEL")"   # must not equal the judge's when both use one model
-REPO_URL="${REPO_URL:-$(git remote get-url origin 2>/dev/null || true)}"
-[ -n "$REPO_URL" ] || { echo "install.sh: set REPO_URL in install.env (the Git URL Argo CD reads)" >&2; exit 1; }
+REPO_URL="${REPO_URL:-$(git remote get-url origin 2>/dev/null || echo https://github.com/serhat-dirik/parasol-agent-prod.git)}"
 REPO_REVISION="${REPO_REVISION:-main}"
 CLUSTER_DOMAIN="$(oc get dns cluster -o jsonpath='{.spec.baseDomain}')"
 host() { echo "$1" | sed -E 's#https?://([^/:]+).*#\1#'; }

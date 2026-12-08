@@ -118,7 +118,7 @@ def check():
           ["assistant-quarantine.sh", "on"], ["assistant-quarantine.sh", "off", "marcus"], ["assistant-reset.sh"],
           ["evidence/showcase4.sh", "leak"], ["evidence/showcase4.sh", "trace"]]
     bad = [[], ["reset.sh"], ["assistant-mail.sh", "send", "x; rm -rf /"], ["assistant-mail.sh", "send", "vendor-leak",
-           "--to", "x"], ["assistant-quarantine.sh", "on", "rebecca"], ["../bootstrap.sh"], ["evidence/showcase4.sh"],
+           "--to", "x"], ["assistant-quarantine.sh", "on", "rebecca"], ["../install.sh"], ["evidence/showcase4.sh"],
            ["assistant-reset.sh", "now"], "assistant-reset.sh", [["assistant-reset.sh"]], ["assistant-mail.sh", "reset\n"]]
     assert all(allowed(a) for a in ok), [a for a in ok if not allowed(a)]
     assert not any(allowed(a) for a in bad), [a for a in bad if allowed(a)]

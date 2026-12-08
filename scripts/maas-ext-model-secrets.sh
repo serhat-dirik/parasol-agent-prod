@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # maas-ext-model-secrets.sh : create the upstream API-key Secrets that the external models reference via
 # credentialRef. Data key is "api-key" (the format the MaaS ExternalProvider expects). Keys come from the
-# install contract env (bootstrap.sh): AGENT_KEY -> the agent model (AGENT_MODEL), GUARD_KEY -> the guard model
+# install contract env (install.sh): AGENT_KEY -> the agent model (AGENT_MODEL), GUARD_KEY -> the guard model
 # (GUARD_MODEL), JUDGE_KEY -> the evaluation judge (JUDGE_MODEL), ASSISTANT_KEY -> the personal assistant
 # (ASSISTANT_MODEL). The Secret names are fixed role names: they do
 # not change with the model.

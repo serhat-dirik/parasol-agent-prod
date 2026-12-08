@@ -11,7 +11,7 @@
 #   AGENT_KEY / ASSISTANT_KEY (environment or install.env) is the endpoint's API key; needed only when the key changes.
 #   Never printed.
 #
-# Full switch (default), in the order bootstrap.sh uses:
+# Full switch (default), in the order the install uses:
 #   1 upstream key Secrets: maas-upstream-agent (MaaS) and parasol-free/maas-credentials (free portal)
 #   2 the Argo CD Applications that carry the agent model, rendered from gitops/bootstrap/apps exactly as bootstrap does
 #     (platform-rhoai: MaaS ExternalModel/MaaSModelRef renamed to the new model, the old ones pruned; env-free and
@@ -19,12 +19,12 @@
 #   3 the guard tier's subscriptions (gitops/platform/maas-tiers, applied by bootstrap, not by Argo)
 #   4 the release evaluation's model (Secret parasol-build/maas-eval-agent-key: model + endpoint; same key)
 #   5 portal restarts (they read the model from agent-config at start-up), then AGENT_MODEL/AGENT_ENDPOINT in
-#     install.env, so a later ./bootstrap.sh keeps the switch
+#     install.env, so a later ./install.sh keeps the switch
 # Not covered (backlog item 6, release side): the secured portal switches at once, before a release evaluated the new
 # model; the release gate's model-alone bar (env-secured parasol.example/model-only-baseline) was measured on the
 # previous model, so the first release on the new model can fail that condition.
 #
-# --role assistant, in the order bootstrap.sh uses:
+# --role assistant, in the order the install uses:
 #   1 MaaS: ExternalModel/MaaSModelRef assistant-<model> (gitops/platform/maas-tiers, as bootstrap renders it; upstream key
 #     Secret maas-upstream-assistant only with ASSISTANT_KEY), subscriptions parasol-tier-assistant(-free) and
 #     MaaSAuthPolicy parasol-tier-access renamed to it, the old assistant-<model> objects deleted. The MaaS keys of the
@@ -61,7 +61,7 @@ ENVF="${INSTALL_ENV:-install.env}"
 if [ -f "$ENVF" ]; then set -a; . "./${ENVF#./}"; set +a; fi
 for t in oc kustomize envsubst python3 curl jq; do command -v $t >/dev/null || { echo "$t is required" >&2; exit 1; }; done
 
-# Same derivations as bootstrap.sh
+# Same derivations as install.sh
 dns_name() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g' | cut -c1-63 | sed -E 's/^-+|-+$//g'; }
 host() { echo "$1" | sed -E 's#https?://([^/:]+).*#\1#'; }
 port() { local p; p="$(echo "$1" | sed -nE 's#https?://[^/:]+:([0-9]+).*#\1#p')"; echo "${p:-443}"; }
@@ -176,7 +176,7 @@ print(yaml.safe_dump_all(docs, sort_keys=False))' "$ASSISTANT_MODEL_NAME" | appl
 
   if [ $DRY = 0 ] && [ -f "$ENVF" ]; then
     setvar ASSISTANT_MODEL "$ASSISTANT_MODEL"; setvar ASSISTANT_ENDPOINT "$ASSISTANT_ENDPOINT"
-    echo "$ENVF: ASSISTANT_MODEL and ASSISTANT_ENDPOINT updated (a later ./bootstrap.sh keeps the switch)"
+    echo "$ENVF: ASSISTANT_MODEL and ASSISTANT_ENDPOINT updated (a later ./install.sh keeps the switch)"
   fi
   echo
   echo "Done: assistant model $ASSISTANT_MODEL. Back: scripts/switch-agent-model.sh $OLD_MODEL --role assistant$([ "$(host "$OLD_ENDPOINT")" = "$ASSISTANT_HOST" ] || echo " --endpoint $OLD_ENDPOINT")"
@@ -200,7 +200,7 @@ fi
 # Preflight: the endpoint lists the model (needs the key; skipped without it).
 preflight "$AGENT_ENDPOINT" "${AGENT_KEY:-}" "$AGENT_MODEL"
 
-# The Argo CD Applications, rendered as bootstrap.sh renders them; the values bootstrap had are read from the cluster.
+# The Argo CD Applications, rendered as the root chart renders them; the install values are read from the cluster.
 export CLUSTER_DOMAIN="$(oc get dns cluster -o jsonpath='{.spec.baseDomain}')"
 export REPO_URL="$(oc get application env-free -n openshift-gitops -o jsonpath='{.spec.source.repoURL}')"
 export REPO_REVISION="$(oc get application env-free -n openshift-gitops -o jsonpath='{.spec.source.targetRevision}')"
@@ -293,7 +293,7 @@ run oc rollout restart deploy/portal -n parasol-free >/dev/null
 echo "portals restarted; guardrails-proxy and NeMo roll out when Argo CD applies their changed spec"
 if [ $FREE_ONLY = 0 ] && [ $DRY = 0 ] && [ -f "$ENVF" ]; then
   setvar AGENT_MODEL "$AGENT_MODEL"; setvar AGENT_ENDPOINT "$AGENT_ENDPOINT"
-  echo "$ENVF: AGENT_MODEL and AGENT_ENDPOINT updated (a later ./bootstrap.sh keeps the switch)"
+  echo "$ENVF: AGENT_MODEL and AGENT_ENDPOINT updated (a later ./install.sh keeps the switch)"
 fi
 
 cat <<EOF

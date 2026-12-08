@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One screen of install state: every component bootstrap.sh wires. Read-only.
+# One screen of install state: every component the install wires. Read-only.
 D=$(oc get dns cluster -o jsonpath='{.spec.baseDomain}' 2>/dev/null)
 sec(){ printf '\n--- %s\n' "$1"; }
 sec "operators (CSV phase)"

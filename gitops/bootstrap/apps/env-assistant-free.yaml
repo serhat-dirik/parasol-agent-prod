@@ -1,5 +1,5 @@
 # Showcase 4: Marcus's assistant, unsecured (namespace parasol-assistant-free). The model key Secret assistant-model
-# comes from scripts/assistant-free-key.sh (bootstrap.sh).
+# comes from scripts/assistant-free-key.sh (install.sh).
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:

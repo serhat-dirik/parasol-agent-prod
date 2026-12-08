@@ -2,7 +2,7 @@
 env: {}                  # install-values: settings and derived names (CLUSTER_DOMAIN, REPO_URL, AGENT_MODEL, ...)
 keycloakInstance: false  # true: no lab Keycloak in namespace keycloak, deploy this demo's own (optional/)
 
-# The variables substituted in apps/*.yaml and optional/*.yaml, as bootstrap.sh's envsubst did
+# The variables substituted in apps/*.yaml and optional/*.yaml, (${VAR} form, as envsubst writes it)
 appsEnv: [CLUSTER_DOMAIN, REPO_URL, REPO_REVISION, AGENT_ENDPOINT, AGENT_MODEL, AGENT_MODEL_NAME, AGENT_HOST, AGENT_PORT,
           JUDGE_MODEL, JUDGE_MODEL_NAME, JUDGE_HOST, KEYCLOAK_INTERNAL_URL]
 

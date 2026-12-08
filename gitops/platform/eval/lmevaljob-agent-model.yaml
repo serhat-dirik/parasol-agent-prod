@@ -18,7 +18,7 @@
 #       oc patch datasciencecluster default-dsc --type merge \
 #         -p '{"spec":{"components":{"trustyai":{"eval":{"lmeval":{"permitOnline":"allow","permitCodeExecution":"allow"}}}}}}'
 #     (revert: same patch with deny/deny). Only touch trustyai.eval.lmeval.
-# Apply (the agent endpoint/model come from the install env, see bootstrap.sh):
+# Apply (the agent endpoint/model come from the install env, see install.sh):
 #   envsubst '$AGENT_ENDPOINT $AGENT_MODEL' < gitops/platform/eval/lmevaljob-agent-model.yaml | oc apply -f -
 # Watch:  oc get lmevaljob -n parasol-eval parasol-agent-model-eval -w
 # Result: .status.results holds the gsm8k exact_match score; Dashboard -> Model evaluation runs.

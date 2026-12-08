@@ -49,7 +49,7 @@ scripts/evidence/showcase4.sh state
 +
 What you should see: `start state: all green`.
 
-. Do not record while `scripts/keycloak-agent-image.sh` (run by `bootstrap.sh`) changes the Keycloak image: Keycloak restarts once, and every sign-in through it, the OpenShift console included, is unavailable for about a minute. The script ends with `Keycloak Ready on the new image` or `already runs`.
+. Do not record while `scripts/keycloak-agent-image.sh` (run by the install) changes the Keycloak image: Keycloak restarts once, and every sign-in through it, the OpenShift console included, is unavailable for about a minute. The script ends with `Keycloak Ready on the new image` or `already runs`.
 
 === Before a session
 

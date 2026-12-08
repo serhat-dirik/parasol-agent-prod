@@ -1,5 +1,4 @@
-# The installer: a ServiceAccount with cluster-admin (the steps install operators and cluster-scoped objects, as
-# bootstrap.sh did with the caller's rights), the settings, and the installer image built in-cluster from ubi9/ubi.
+# The installer: a ServiceAccount with cluster-admin (the steps install operators and cluster-scoped objects), the settings, and the installer image built in-cluster from ubi9/ubi.
 apiVersion: v1
 kind: ServiceAccount
 metadata:

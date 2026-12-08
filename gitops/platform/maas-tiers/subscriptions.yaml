@@ -9,7 +9,7 @@
 # exactly two external models, each on a tier with a budget and its own key. llama-scout-17b and
 # granite-4-0-h-tiny were dropped (both portals run qwen; those two only populated the dashboard).
 #
-# MODELS: each model has its own endpoint + key (bootstrap.sh env: AGENT_ENDPOINT/AGENT_KEY for qwen3-14b,
+# MODELS: each model has its own endpoint + key (install.sh env: AGENT_ENDPOINT/AGENT_KEY for qwen3-14b,
 # GUARD_ENDPOINT/GUARD_KEY for the guard model). qwen3-14b's ExternalModel +
 # MaaSModelRef are registered by the platform (platform-rhoai, gitops/platform/rhoai/maas.yaml);
 # the guard model is added here as an additional ExternalModel (named GUARD_MODEL_NAME, the DNS-1123 form of
@@ -19,7 +19,7 @@
 #
 # Isolated + additive: own namespace parasol-maas-tiers owns the subscriptions (owner group
 # system:serviceaccounts:parasol-maas-tiers), so scripts/maas-tier-keys.sh mints both keys from one pod
-# WITHOUT touching the shared operational subscriptions (parasol-stage/contractor). Applied by bootstrap.sh
+# WITHOUT touching the shared operational subscriptions (parasol-stage/contractor). Applied by the install
 # (envsubst GUARD_HOST GUARD_MODEL GUARD_MODEL_NAME AGENT_MODEL_NAME ASSISTANT_HOST ASSISTANT_MODEL ASSISTANT_MODEL_NAME; not Argo-wired).
 # Priorities (111/91/81/71) differ from the operational 50/10.
 #

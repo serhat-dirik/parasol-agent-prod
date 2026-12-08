@@ -116,17 +116,12 @@ platform's own records prove it.
   Keycloak, OpenShift AI, Connectivity Link 1.5) is detected and installed only if missing.
 * Capacity needed for the demo is about 16 vCPU and 40 GiB of memory free across the workers, a default StorageClass
   for ReadWriteOnce volumes.
-* On your workstation:
-  [`oc`](https://mirror.openshift.com/pub/openshift-v4/clients/ocp/stable/),
-  [`kustomize`](https://kubectl.docs.kubernetes.io/installation/kustomize/),
-  `envsubst` (part of [GNU gettext](https://www.gnu.org/software/gettext/)),
-  [`openssl`](https://openssl-library.org/source/), [`curl`](https://curl.se/download.html),
-  [`jq`](https://jqlang.org/download/) and [`python3`](https://www.python.org/downloads/) with
-  [PyYAML](https://pypi.org/project/PyYAML/).
-* The [`openshell` CLI 0.1.7](https://github.com/NVIDIA/OpenShell/releases/tag/v0.1.7) on `PATH`: without it,
-  `bootstrap.sh` does not provision Marcus's secured assistant (Showcase 4), and `scripts/reset.sh` and
-  `scripts/evidence/showcase4.sh` skip or fail its checks when run from that workstation. The Showroom *Terminal*
-  needs no CLI: its Showcase 4 steps run on the in-cluster assistant-ops runner (`gitops/envs/assistant-ops`).
+* On your workstation: [`oc`](https://mirror.openshift.com/pub/openshift-v4/clients/ocp/stable/), logged in as a
+  cluster admin. The install runs in the cluster as Argo CD Jobs; the demo scripts (`scripts/reset.sh`,
+  `scripts/evidence/*`) also need [`curl`](https://curl.se/download.html) and [`jq`](https://jqlang.org/download/),
+  and their Showcase 4 checks need the [`openshell` CLI 0.1.7](https://github.com/NVIDIA/OpenShell/releases/tag/v0.1.7)
+  on `PATH`. The Showroom *Terminal* needs no CLI: its Showcase 4 steps run on the in-cluster assistant-ops runner
+  (`gitops/envs/assistant-ops`).
 * Four models behind any OpenAI-compatible endpoint (a base URL ending in `/v1` and an API key each; one endpoint
   for all four is fine):
 
@@ -158,14 +153,17 @@ Edit `install.env` (git-ignored; it holds your keys): the four required pairs `A
 **4. Install**
 
 ```bash
-./bootstrap.sh
+./install.sh
 ```
 
-It checks the settings before it touches the cluster, then installs what is missing, creates the secrets (none
-ever in Git), builds the images in-cluster, applies the Argo CD applications, sets up the supply chain, seeds the
-demo data and runs the first release (the production prompt is evaluated, signed and promoted; the shortened
-candidate is refused). About **75 to 120 minutes** on a bare cluster. It is idempotent: if a step prints a WARN,
-it names the command to re-run; re-running `./bootstrap.sh` is always safe.
+It checks the settings, installs OpenShift GitOps if missing, writes the model keys to a Secret (never in Git) and
+creates the Argo CD application `parasol`. Argo CD then runs the install as Jobs in namespace `parasol-install`:
+operators, secrets, Keycloak, OpenShift AI, the in-cluster image builds, the applications, the identities, the
+supply chain, the demo data, the first release (the production prompt is evaluated, signed and promoted; the
+shortened candidate is refused) and Marcus's assistant. `install.sh` prints each step's state every 30 seconds and
+ends with the install summary. About **75 to 120 minutes** on a bare cluster; the progress is also in the Argo CD
+console (application `parasol`). Re-running `./install.sh` is always safe. A step that prints a WARN names the
+command to re-run it alone, `./install.sh --step <name>`.
 
 **5. Check it**
 
@@ -198,7 +196,7 @@ checks its start state.
 
 > **Connectivity Link 1.5 is required** (its MCP gateway runs the guardrails check on tool results). A cluster that
 > already runs Connectivity Link 1.4 has no upgrade path to 1.5 in OLM: delete the 1.4 Subscription and CSV, then
-> re-run `./bootstrap.sh`. Tested with OpenShift AI 3.5.4; there is no published support statement yet for OpenShift
+> re-run `./install.sh`. Tested with OpenShift AI 3.5.4; there is no published support statement yet for OpenShift
 > AI 3.5 with Connectivity Link 1.5.
 
 </details>
@@ -211,7 +209,7 @@ checks its start state.
 | `apps/parasol-portal` | The claims portal (Quarkus, React/PatternFly, Keycloak login) and its chat assistant (LangChain4j): tool chips, Release payment button, guardrail banners, per-tier model keys |
 | `apps/parasol-agent` | The same agent as a headless REST service, used by the test and load scripts |
 | `apps/mcp-servers/*` | MCP servers: `claims-db` (claims, documents; writes `approve_payout` unsecured, `approve_claim` and `release_payment` secured, `assign_claim` for claims managers), `policy-docs`, `knowledge-base` (retrieval as the user), `fraud-check` (a second agent), `currency-converter` (the partner bank's service of Showcase 8, two releases) |
-| `gitops/bootstrap` | Operator subscriptions and the Argo CD applications (applied by `bootstrap.sh`) |
+| `gitops/bootstrap` | The install: Helm chart of the root Argo CD application `parasol` (the applications, the install Jobs, the installer image), operator subscriptions |
 | `gitops/platform` | Keycloak, the MCP gateway and its policies and guardrails, NeMo Guardrails, OpenShift AI (MaaS, model registry, catalogs), observability (traces, MLflow, AgenticOps, dashboard, alerts), the release pipeline, signing and admission, the Showroom |
 | `gitops/envs` | `free` and `secured` (the two portals), `thirdparty` (the bank's service as published), `secured-tools` (third-party servers as onboarded), `secured-storm` (a load variant), `assistant-free`, `assistant-secured` and `assistant-common` (Marcus's two assistants), `mail` (Parasol mail and webmail) |
 | `showroom/` | The Showroom guide (Antora) |
@@ -276,7 +274,7 @@ checks its start state.
   (it answers every call 503 `wasm_fail_stream`; it lacks the Envoy stat `wasmcustom.kuadrant.configs`), and checks the
   replacement again. OpenShell 0.1.7 stops sandbox
   `marcus` when its pod goes away (`--restart-policy` covers only a process exit); the CronJob `assistant-memory-scan`
-  (namespace `openshell`, every 2 minutes) starts it again, and so do the reset and `./bootstrap.sh`. The first runs of
+  (namespace `openshell`, every 2 minutes) starts it again, and so do the reset and `./install.sh`. The first runs of
   the two-minute CronJobs after the start (`assistant-memory-scan`, `parasol-nemo-warmup`) can fail because DNS or a
   gateway is not up yet; the next run succeeds.
 * **MaaS shows Not Ready for a few minutes on OpenShift AI 3.5.4.** `maas-controller` (namespace
@@ -313,7 +311,7 @@ checks its start state.
 
 * **Tested on** one OpenShift 4.22 lab cluster (Red Hat Demo Platform) with OpenShift AI 3.5.4 and Connectivity
   Link 1.5.0, and the models in *Quick install*. The install is idempotent but has not been re-run on a second fresh
-  cluster since the latest changes: if a step fails, re-run `./bootstrap.sh` and see *Troubleshooting*.
+  cluster since the latest changes: if a step fails, re-run `./install.sh` and see *Troubleshooting*.
 * **Release status:** `main` is version 2 in progress; the version presented at Red Hat Dev Day UAE is tag
   `v1-devday`.
 * **The evaluation runs a small model live**, so scores move between runs: production 0.97 (28 of 29; the known
@@ -358,7 +356,7 @@ checks its start state.
 * **Java workloads run with `-XX:-UseBASE64Intrinsics`** ([RHSB-2026-018](https://access.redhat.com/security/vulnerabilities/RHSB-2026-018),
   CVE-2026-114938): the Quarkus services and the portals via `JDK_JAVA_OPTIONS`, Keycloak via `JAVA_OPTS_APPEND`,
   the RHBK operator via its Subscription. A Keycloak the lab already provides gets the same flag from
-  `scripts/java4shell-keycloak.sh` (run by `bootstrap.sh`). Remove the flag once fixed OpenJDK and RHBK images ship.
+  `scripts/java4shell-keycloak.sh` (run by the install). Remove the flag once fixed OpenJDK and RHBK images ship.
 
 </details>
 

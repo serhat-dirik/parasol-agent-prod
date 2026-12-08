@@ -4,7 +4,7 @@
 # (--catalogs-path=/data/user-agent-sources/sources.yaml), the same pattern as mcp-catalog-sources.
 # Schema: model-registry catalog/internal/catalog/agentcatalog (yamlAgentCatalog), as in the shipped
 # /shared-data/redhat-agents-catalog.yaml. The catalog describes; it deploys nothing.
-# Applied by bootstrap.sh (step 11) next to the MCP catalog; not Argo-synced (operator namespace).
+# Applied by install step demo next to the MCP catalog; not Argo-synced (operator namespace).
 apiVersion: v1
 kind: ConfigMap
 metadata:

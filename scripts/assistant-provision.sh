@@ -205,7 +205,7 @@ sx() { osh sandbox exec "$SBX" "${OS[@]}" --no-tty -- "$@"; }   # run a command 
 q() { local o; o="$("$@" 2>&1)" || { echo "$o"; echo "failed: $*"; return 1; }; }   # quiet unless it fails
 
 command -v openshell >/dev/null || { echo "openshell CLI 0.1.7 not on PATH"; exit 1; }
-oc get maasmodelref "$MODEL" -n models-as-a-service >/dev/null 2>&1 || { echo "MaaS model $MODEL missing (ASSISTANT_MODEL_NAME, bootstrap.sh)"; exit 1; }
+oc get maasmodelref "$MODEL" -n models-as-a-service >/dev/null 2>&1 || { echo "MaaS model $MODEL missing (ASSISTANT_MODEL_NAME, install.sh)"; exit 1; }
 PF="" TMP="$(mktemp -d)" KEY_POD="" ORPHAN_KEY=""
 cleanup() {
   # a key minted but not stored in its provider is revoked; the mint pod goes

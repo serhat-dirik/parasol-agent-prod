@@ -4,7 +4,7 @@
 # 5M tokens a day), valid 7 days, minted in the cluster (scripts/maas-api-keys.sh). It is stored only in Secret
 # parasol-assistant-free/assistant-model: MAAS_API_KEY, MAAS_KEY_ID and MODEL (the subscription's model, the MaaS
 # object name the gateway path and the requests carry). The value is never printed.
-#   ensure (default; bootstrap.sh)  mint only when the Secret holds no active key; then restart the assistant if it runs
+#   ensure (default; install.sh)  mint only when the Secret holds no active key; then restart the assistant if it runs
 #   rotate (scripts/reset.sh)       always mint; the caller restarts the assistant (reset: assistant-night-job.sh forget)
 # Every other active key named parasol-assistant-free is revoked afterwards.
 set -euo pipefail
@@ -22,7 +22,7 @@ cleanup() {
 trap cleanup EXIT
 
 MODEL="$(oc get maassubscription "$SUB" -n models-as-a-service -o jsonpath='{.spec.modelRefs[0].name}')"
-[ -n "$MODEL" ] || { echo "subscription $SUB has no model (gitops/platform/maas-tiers, bootstrap.sh step 9)"; exit 1; }
+[ -n "$MODEL" ] || { echo "subscription $SUB has no model (gitops/platform/maas-tiers, install step maas)"; exit 1; }
 oc get ns "$FNS" >/dev/null 2>&1 || oc create ns "$FNS" >/dev/null
 maas_pod "assistant-free-key-$RANDOM"
 have="$(oc get secret assistant-model -n "$FNS" -o jsonpath='{.data.MAAS_KEY_ID}' 2>/dev/null | base64 -d || true)"

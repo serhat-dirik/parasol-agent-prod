@@ -104,11 +104,11 @@ oc label namespace parasol-secured policy.rhtas.com/include=true --overwrite
 ```
 
 ### Cluster steps outside the synced manifests
-`scripts/supply-chain.sh` (run by `bootstrap.sh`, idempotent) does them: Securesign (Fulcio trusts SPIRE, client ID
+`scripts/supply-chain.sh` (run by the install, idempotent) does them: Securesign (Fulcio trusts SPIRE, client ID
 `sigstore`), the static SPIRE entry for Chains, Chains' keyless settings in TektonConfig, ConfigMap
 `parasol-build/tas-trust` (TAS addresses and the signer identity for `verify-conforma`), `no-match-policy=allow`, the
 TrustRoot/ClusterImagePolicies rendered from this cluster's TUF root, Fulcio, Rekor and OIDC issuer
 (`gitops/platform/tas/clusterimagepolicy-keyless.yaml` is the template), and the
 `policy.rhtas.com/include=true` label on `parasol-secured`. `scripts/pipeline-runs.sh` starts the
 release runs (`parasol-portal-release-production` promotes; `parasol-portal-release-candidate-shortened` is
-blocked by the gate); `bootstrap.sh` runs it and waits for the production run.
+blocked by the gate); `install.sh` runs it and waits for the production run.

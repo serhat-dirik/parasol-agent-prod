@@ -13,7 +13,7 @@
 # inference.llm-d.ai/ipp-managed=true) created at run time, never committed.
 #
 # Object names follow the install settings: the agent model's objects are named AGENT_MODEL_NAME and the
-# judge's JUDGE_MODEL_NAME (DNS-1123 form of AGENT_MODEL / JUDGE_MODEL, as bootstrap.sh derives
+# judge's JUDGE_MODEL_NAME (DNS-1123 form of AGENT_MODEL / JUDGE_MODEL, as install.sh derives
 # GUARD_MODEL_NAME). Below, qwen3-14b and gpt-oss-120b are the tested defaults; kustomization.yaml copies
 # the names from this local ConfigMap (never applied) and the Argo Application patches its values.
 # Clients send the object name as "model" (MaaS maps it to targetModel).

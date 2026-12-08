@@ -18,7 +18,7 @@ supervisor:
     tag: v0.1.7-rhaiv.0
     digest: sha256:35439d54c17e032cd7600cb9e7472e574cdbc2ec9d69b053d3ff95c6edd173e2
   # Supervisors terminate and re-originate TLS: they must trust the OpenShift service CA to reach the in-cluster
-  # MaaS gateway. ConfigMap openshell-destination-ca (key ca.crt) is created by bootstrap.sh from the cluster's service CA.
+  # MaaS gateway. ConfigMap openshell-destination-ca (key ca.crt) is created by install.sh from the cluster's service CA.
   network:
     additionalCaConfigMapName: openshell-destination-ca
 sandboxRuntime:

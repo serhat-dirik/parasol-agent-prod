@@ -7,7 +7,7 @@
 # Tool calls need a token issued to an approved agent on behalf of a user (the gateway's AuthPolicy checks azp);
 # the playground's own OpenShift token is not one, so tools/list answers 401 until a token is pasted in the
 # playground's authorize dialog (scripts/agent-token.sh <user>). The listing itself needs no token.
-# Applied by bootstrap.sh (step 11): envsubst '$CLUSTER_DOMAIN' < this file | oc apply -f -
+# Applied by install step demo: envsubst '$CLUSTER_DOMAIN' < this file | oc apply -f -
 apiVersion: v1
 kind: ConfigMap
 metadata:

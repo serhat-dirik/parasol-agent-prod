@@ -56,7 +56,7 @@ tabs:
     url: 'https://roundcube-parasol-mail.apps.CLUSTER_DOMAIN/'
 
   # The platform consoles are framed like the portals. Their own X-Frame-Options / CSP would
-  # block that, so scripts/showroom-framing.sh (run by bootstrap.sh) rewrites both headers on the
+  # block that, so scripts/showroom-framing.sh (run by the install) rewrites both headers on the
   # default IngressController to allow this Showroom origin only.
   - name: Keycloak
     url: 'https://sso.apps.CLUSTER_DOMAIN/admin/parasol/console/'

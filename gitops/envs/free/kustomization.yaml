@@ -10,7 +10,7 @@ resources:
 configMapGenerator:
   - name: agent-config
     literals:
-      - endpoint=MAAS_ENDPOINT                 # set by bootstrap.sh (the upstream MaaS, straight)
+      - endpoint=MAAS_ENDPOINT                 # set by install.sh (the upstream MaaS, straight)
       - model=MAAS_MODEL
       - claimsDbMcpUrl=http://claims-db:8080/mcp
       - policyDocsMcpUrl=http://policy-docs:8080/mcp

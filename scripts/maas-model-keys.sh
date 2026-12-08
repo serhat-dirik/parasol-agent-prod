@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Put each per-model key (install contract env, see bootstrap.sh) into its OWN cluster Secret, in the
+# Put each per-model key (install contract env, see install.sh) into its OWN cluster Secret, in the
 # namespaces that consume it. Idempotent; key values are never printed or committed.
 # Usage: scripts/maas-model-keys.sh   (with AGENT_/GUARD_/JUDGE_[/LLAMAGUARD_] ENDPOINT+KEY exported)
 set -euo pipefail
 JUDGE_MODEL="${JUDGE_MODEL:-gpt-oss-120b}"
-# Secret name from the judge model id, DNS-1123 (as bootstrap.sh derives GUARD_MODEL_NAME); default: maas-key-gpt-oss-120b
+# Secret name from the judge model id, DNS-1123 (as install.sh derives GUARD_MODEL_NAME); default: maas-key-gpt-oss-120b
 JUDGE_SECRET="maas-key-$(printf '%s' "$JUDGE_MODEL" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g' | cut -c1-54 | sed -E 's/^-+|-+$//g')"
 : "${GUARD_KEY:?set the model env (AGENT_KEY, GUARD_KEY, JUDGE_KEY, ...) or source scripts/load-credentials.sh}"
 
