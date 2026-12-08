@@ -38,12 +38,13 @@
       : r === 'showcases' ? '#/showcases' : r === 'showcase' ? '#/s/' + state.showcase + '/' + state.view : '#/';
   }
   var ORDER = null;
-  function order() {   // overview, the showcases, the evidence, the controls: the pager and the arrow keys walk this list
+  function order() {   // the menu order: overview, the controls, the showcases, the evidence. The pager and the keys walk this list
     if (ORDER) return ORDER;
-    var o = [['#/', 'Overview'], ['#/showcases', 'Demo showcases']];
+    var o = [['#/', 'Overview']];
+    D.capabilities.forEach(function (c) { CAPVIEWS.forEach(function (v) { o.push(['#/c/' + c.n + v[1], c.name + ': ' + v[2]]); }); });
+    o.push(['#/showcases', 'Demo showcases']);
     D.showcases.forEach(function (s) { var d = D.details[s.n]; if (d) VIEWS.forEach(function (v) { if (v[0] !== 'rule' || d.rule) o.push(['#/s/' + s.n + '/' + v[0], 'Showcase ' + s.n + ': ' + v[1]]); }); });
     EVVIEWS.forEach(function (v) { o.push(['#/evidence' + v[1], 'Evidence: ' + v[2]]); });
-    D.capabilities.forEach(function (c) { CAPVIEWS.forEach(function (v) { o.push(['#/c/' + c.n + v[1], c.name + ': ' + v[2]]); }); });
     return (ORDER = o);
   }
   function pos(h) { var o = order(); for (var i = 0; i < o.length; i++) if (o[i][0] === h) return i; return -1; }
@@ -68,7 +69,7 @@
   }
 
   function drawNav() {
-    var items = [['home', '#/', 'Overview'], ['cap', '#/c/' + state.cap, 'Controls'], ['evidence', '#/evidence', 'Evidence'], ['demos', '#/showcases', 'Demo showcases']];
+    var items = [['home', '#/', 'Overview'], ['cap', '#/c/' + state.cap, 'Controls'], ['demos', '#/showcases', 'Demo showcases'], ['evidence', '#/evidence', 'Evidence']];
     nav.innerHTML = items.map(function (i) {
       var on = i[0] === 'demos' ? state.route === 'showcase' || state.route === 'showcases' : state.route === i[0];
       return '<a class="nav-item' + (on ? ' is-on' : '') + '" href="' + i[1] + '"' + (on ? ' aria-current="page"' : '') + '>' + i[2] + '</a>';
@@ -251,9 +252,7 @@
     return shead({ crumb: '<a href="#/">Overview</a> / Demo showcases', title: 'See it in our demo', sub: D.site.sample, side: side, nav: bar }) +
       '<div class="sb demos">' + (pick ? '<a class="pick-go" href="#/c/' + pick.n + '">' + esc(pick.name) + ': see how it works →</a>' : '') +
         '<div class="cgroups">' + groups + '</div>' +
-        '<div class="demos-foot"><span>Parasol Insurance is a fictional company. All people, claims and amounts are sample data.</span><p class="btns">' +
-          '<a class="btn" href="' + D.site.guideBase + 'index.html" target="_blank" rel="noopener">Static Demo Showroom</a>' +
-          '<a class="btn" href="' + D.site.repo + '" target="_blank" rel="noopener">Source Repository for Installation</a></p></div></div>';
+        '<p class="demos-foot">Parasol Insurance is a fictional company. All people, claims and amounts are sample data.</p></div>';
   }
   function home() {
     var diff = D.different.map(function (d, i) {
@@ -688,9 +687,9 @@
     fill();
     if (r === 'showcase' && state.view === 'play') animate(D.details[state.showcase].flows[state.mode][state.step].moves, null);
   }
-  /* fill: the content of a screen is scaled to use its space, at most 1.2 times, and shrunk if it would not fit.
-     The scale is kept per screen, so the text does not change size while the screen is used. Boards that fill
-     their space themselves (play, flows, map, overview) are left alone. */
+  /* fill: the content of a screen is enlarged to use its space, at most 1.2 times. Content taller than the space keeps
+     its normal size and scrolls inside the screen. The scale is kept per screen, so the text does not change size
+     while the screen is used. Boards that fill their space themselves (play, flows, map, overview) are left alone. */
   var FILL = {};
   function fill() {
     var sb = document.querySelector('.fit .sb'), inner = sb && sb.firstElementChild;
@@ -699,9 +698,11 @@
     inner.classList.add('sb-in');
     var key = here(), room = function () { var a = sb.getBoundingClientRect(), pt = parseFloat(getComputedStyle(sb).paddingTop) * (a.height / sb.offsetHeight || 1); return a.height - pt; };
     function fits(z) { inner.style.zoom = z; return inner.getBoundingClientRect().height <= room() + 0.5; }
-    var z = FILL[key] || 1.2;
-    while (z > 0.6 && !fits(z)) z = Math.round((z - 0.04) * 100) / 100;
+    var z = FILL[key] || (/sb-built\b/.test(sb.className) ? 1 : 1.2);   // how it is built: the board takes the width
+    while (z > 1 && !fits(z)) z = Math.round((z - 0.04) * 100) / 100;
+    if (z <= 1) { z = 1; fits(1); }
     FILL[key] = z;
+    sb.classList.toggle('is-long', inner.getBoundingClientRect().height > room() + 0.5);
   }
   window.addEventListener('resize', function () { FILL = {}; fill(); });
   function stopPlay() { state.playing = false; if (timer) { clearTimeout(timer); timer = null; } }

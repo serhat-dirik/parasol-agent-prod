@@ -11,14 +11,14 @@ The only online parts are the fonts and the links to Red Hat pages. Without a co
 
 ## What is in it
 
-Every screen fits the browser window, without scrolling, from a 1280 x 720 projector to a 1920 x 1080 display. Screens are laid out on a 1600 x 900 canvas and scaled to the window, like slides.
+Every screen fits the browser window, from a 1280 x 720 projector to a 1920 x 1080 display: screens are laid out on a 1600 x 900 canvas and scaled to the window, like slides. Short content is enlarged to use the screen; long content (many parts, code) keeps its size and scrolls under the screen's head.
 
 | Section | Screens |
 |---|---|
 | Overview | What makes an agent different, and one agent with the platform controls around it. Each control opens its screens. |
+| Controls | Per control: why it matters, Red Hat technology (with the documentation), where it sits, how it works together (a flow played step by step), in our demo. |
 | Demo showcases | The eight scenarios, and the controls each one proves. Each showcase has: the case, play it (without and with the platform, step by step), how it is built, the record; Showcase 1 also has "try the rule". |
 | Evidence | What the platform records, one payout followed back to the release, an operator's night, the kill switch. |
-| Controls | Per control: why it matters, Red Hat technology (with the documentation), where it sits, how it works together (a flow played step by step), in our demo. |
 
 The controls are: Isolation, Identity, Tool authorization, Guardrails, Model access, Lifecycle gate, Observability and control.
 
@@ -32,7 +32,7 @@ A status label (GA, Technology Preview, Developer Preview) is shown only where R
 4. Open "In our demo", or the showcases, when they ask to see it for real.
 5. Open Evidence when the question is audit, monitoring or how to stop an agent.
 
-Keys, and a presenter remote: right arrow or PageDown steps through a flow or a played showcase (unsecured, then secured), then moves to the next screen; left arrow or PageUp goes back. "Next" at the top right of every screen shows where you go next.
+Keys, and a presenter remote: right arrow or PageDown steps through a flow or a played showcase (unsecured, then secured), then moves to the next screen; left arrow or PageUp goes back. "Next" at the top right of every screen shows where you go next; the order is the menu order.
 
 ## Change the content
 

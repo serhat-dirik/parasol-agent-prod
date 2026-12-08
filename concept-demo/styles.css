@@ -796,7 +796,8 @@ a.also:hover { border-color: #0066cc; background: #eaf5ff; }
 .fit .sb-play .stage .board { flex: 1; min-height: 0; display: flex; }
 .fit .sb-play .stage .board-svg { height: 100%; }
 .fit .sb-play .caption { margin-top: 12px; }
-.sb-built .built { grid-template-columns: 280px minmax(0, 11fr) minmax(0, 9fr); gap: 24px; align-items: start; }
+.sb-built .built { grid-template-columns: 250px minmax(0, 1fr) 400px; gap: 24px; align-items: start; }
+.sb-built .detail h3 { font-size: 21px; }
 .sb-built .detail { margin: 0; }
 .sb-built .part { padding: 10px 12px; margin-bottom: 6px; font-size: 15px; }
 .sb-record .record { max-width: none; gap: 22px; }
@@ -820,3 +821,7 @@ a.also:hover { border-color: #0066cc; background: #eaf5ff; }
 /* the content of a screen, scaled by fill() in app.js */
 .fit .sb:not(.sb-together):not(.sb-play):not(.sb-map) { display: flex; flex-direction: column; }
 .fit .sb > .sb-in { flex: none; width: 100%; }
+
+/* content taller than its screen scrolls inside the screen; the head and the tabs stay */
+.fit .sb.is-long { overflow-y: auto; scrollbar-gutter: stable; padding-bottom: 8px; }
+.demos-foot { font-size: 14px; }
