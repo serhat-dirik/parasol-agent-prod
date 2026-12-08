@@ -24,8 +24,8 @@ def oc(*args, stdin=None, check=True):
     return r.stdout
 
 
-def items(kind):
-    out = oc("get", kind, "-A", "-o", "json", check=False)
+def items(kind, *selector):
+    out = oc("get", kind, "-A", *selector, "-o", "json", check=False)
     return json.loads(out)["items"] if out.strip() else []
 
 
@@ -48,8 +48,8 @@ def main():
                     s["spec"]["installPlanApproval"] = "Automatic"
     by_ns = lambda kind: {d["metadata"]["namespace"] for d in items(kind)}  # noqa: E731
     subs = items("subscriptions.operators.coreos.com")
-    csvs = [c for c in items("clusterserviceversions.operators.coreos.com")
-            if "olm.copiedFrom" not in c["metadata"].get("labels", {})]
+    # copied CSVs (one per namespace for AllNamespaces operators) are filtered by the API server: hundreds of MB
+    csvs = items("clusterserviceversions.operators.coreos.com", "-l", "!olm.copiedFrom")
     og_ns = by_ns("operatorgroups.operators.coreos.com")
     namespaces = set(oc("get", "ns", "-o", "jsonpath={.items[*].metadata.name}").split())
 
