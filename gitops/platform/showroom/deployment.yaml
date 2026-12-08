@@ -69,6 +69,29 @@ spec:
           resources:
             requests: {cpu: 200m, memory: 512Mi}
             limits: {cpu: "1", memory: 1Gi}
+        # The concept demo (concept-demo/), served next to the guide at /antora/concept-demo/. Read from the same
+        # repository and branch as the guide (site.yml). If it cannot be read, the guide starts without it.
+        - name: concept-demo
+          image: quay.io/rhpds/nginx:1.25
+          command:
+            - sh
+            - -c
+            - |
+              repo=$(sed -n 's#^ *- url: https://github.com/##p' /config/site.yml | head -1)
+              branch=$(sed -n 's#^ *branches: *##p' /config/site.yml | head -1)
+              mkdir -p /out/concept-demo
+              if curl -fsSL "https://codeload.github.com/$repo/tar.gz/refs/heads/$branch" \
+                   | tar -xz -C /out/concept-demo --strip-components=2 --wildcards '*/concept-demo/*'; then
+                echo "concept demo: $repo $branch"
+              else
+                echo "concept demo not copied from $repo $branch; the guide is not affected"
+              fi
+          volumeMounts:
+            - {name: site, mountPath: /out}
+            - {name: sitecfg, mountPath: /config}
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {cpu: 200m, memory: 128Mi}
       containers:
         # Nookbag cockpit SPA (pinned release). Serves the split view on :8080, framing /antora on
         # the left and the tabs on the right. v0.5 reads /ui-config.yml (default_width, the

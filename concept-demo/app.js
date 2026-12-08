@@ -23,6 +23,7 @@
   /* ------------------------------------------------------------------ fit: each screen is laid out on a canvas of at least
      1600 x 900 (wider or taller when the window is) and scaled to the window, like a slide */
   var stage = document.getElementById('stage'), root = document.documentElement;
+  var GUIDE = location.protocol === 'file:' ? D.site.guideOnline : D.site.guideBase;
   function fit() {
     var w = window.innerWidth, h = window.innerHeight, s = Math.min(w / 1600, h / 900);
     root.classList.add('fit'); stage.style.zoom = s; stage.style.width = (w / s) + 'px'; stage.style.height = (h / s) + 'px';
@@ -74,7 +75,7 @@
       var on = i[0] === 'demos' ? state.route === 'showcase' || state.route === 'showcases' : state.route === i[0];
       return '<a class="nav-item' + (on ? ' is-on' : '') + '" href="' + i[1] + '"' + (on ? ' aria-current="page"' : '') + '>' + i[2] + '</a>';
     }).join('');
-    document.getElementById('guide-link').href = D.site.guideBase + 'index.html';
+    document.getElementById('guide-link').href = GUIDE + 'index.html';
     document.getElementById('repo-link').href = D.site.repo;
   }
 
@@ -673,7 +674,7 @@
     var list = VIEWS.filter(function (v) { return v[0] !== 'rule' || d.rule; }).map(function (v) { return [v[0], '/' + v[0], v[1]]; });
     var body = state.view === 'play' ? viewPlay(d) : state.view === 'built' ? viewBuilt(d) : state.view === 'rule' ? viewRule(d) : state.view === 'record' ? viewRecord(d) : viewCase(d);
     var layers = d.layerNumbers.map(function (n) { var l = cap(n); return '<a class="tag" href="#/c/' + l.n + '">' + ico(l.icon, 16) + esc(l.name) + '</a>'; }).join('');
-    var side = '<div class="sh-caps"><span>Controls at work</span><p>' + layers + '</p><a class="sh-guide" href="' + D.site.guideBase + s.page + '" target="_blank" rel="noopener">Run it yourself in the guide</a></div>';
+    var side = '<div class="sh-caps"><span>Controls at work</span><p>' + layers + '</p><a class="sh-guide" href="' + GUIDE + s.page + '" target="_blank" rel="noopener">Run it yourself in the guide</a></div>';
     return shead({ crumb: '<a href="#/showcases">Showcases</a> / Showcase ' + s.n + ' of ' + D.showcases.length, title: s.title, sub: d.summary, side: side, nav: tabs(list, state.view, '#/s/' + s.n) }) +
       '<div class="sb sb-sc sb-' + state.view + '">' + body + '</div>';
   }

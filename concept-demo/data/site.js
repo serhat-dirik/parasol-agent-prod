@@ -3,7 +3,8 @@ window.DEMO = {
   site: {
     title: 'AI Agents in Production',
     subtitle: 'Taking control of your agents',
-    guideBase: 'https://serhat-dirik.github.io/parasol-agent-prod/modules/',
+    guideBase: '../modules/',   // the guide next to this page: on GitHub Pages and in a cluster's Showroom
+    guideOnline: 'https://serhat-dirik.github.io/parasol-agent-prod/modules/',   // when index.html is opened from disk
     repo: 'https://github.com/serhat-dirik/parasol-agent-prod',
     headline: 'An AI agent is not just another container.',
     lede: 'You can deploy an agent like any other workload. You cannot run it like one. You bring the agent. The platform provides the control and the isolation around it.',

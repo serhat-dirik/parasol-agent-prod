@@ -2,6 +2,8 @@
 
 Anyone can stand up an AI agent on a laptop in an afternoon. Running that same agent in production, where real people use it, feed it real documents and try to abuse it, is where the hard problems live. This guide is the presenter's script for a live demonstration of that gap, and of how an OpenShift-based platform closes it.
 
+The concept demo explains the platform controls and plays every showcase step by step, without a cluster: link:../concept-demo/index.html[Open the concept demo,window=_blank].
+
 == The premise: the Parasol claims assistant
 
 Parasol Insurance runs a claims portal (Quarkus and React/PatternFly, Keycloak login). Beside each claim sits a chat assistant. It is not a chatbot: it is a tool-using agent that calls MCP tools to read claims, policy documents and Parasol's internal knowledge base, and to approve payouts.
