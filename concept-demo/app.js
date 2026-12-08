@@ -755,7 +755,11 @@
   function hoverCap(ev, on) {
     if (state.route !== 'home' || !ev.target.closest) return;
     var d = ev.target.closest('[data-diff]'), c = ev.target.closest('[data-cap]');
-    if (d) lightMap(on ? D.different[+d.dataset.diff].caps.map(function (n) { return 'c' + n; }) : null, '#ring');
+    if (d && state.flip) {   // the full flow: the parts of every control that answers the line
+      var parts = []; if (on) D.different[+d.dataset.diff].caps.forEach(function (n) { (cap(n).map || []).forEach(function (id) { if (parts.indexOf(id) < 0) parts.push(id); }); });
+      lightMap(on ? parts : null, '#pmap');
+    }
+    else if (d) lightMap(on ? D.different[+d.dataset.diff].caps.map(function (n) { return 'c' + n; }) : null, '#ring');
     else if (c) lightMap(on ? ['c' + c.dataset.cap] : null, '#ring');
   }
   app.addEventListener('mouseover', function (ev) { hoverCap(ev, true); });
