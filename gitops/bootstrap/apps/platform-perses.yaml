@@ -12,8 +12,6 @@ spec:
     repoURL: ${REPO_URL}
     targetRevision: ${REPO_REVISION}
     path: gitops/platform/perses
-    kustomize:
-      patches: []
   syncPolicy:
     automated: {prune: true, selfHeal: true}
     syncOptions: [CreateNamespace=false, RespectIgnoreDifferences=true, ServerSideApply=true]
