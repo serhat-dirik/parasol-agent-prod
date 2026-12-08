@@ -186,13 +186,7 @@
       '<path class="pm-div" d="M' + xd + ' ' + (y + 4) + ' V' + (y + PM.icon - 4) + '"/>' +
       '<image href="img/logo-redhat-ai-reverse.png" x="' + (xd + gap / 2) + '" y="' + (y + (PM.icon - PM.ai) / 2) + '" width="' + aw + '" height="' + PM.ai + '"/></g>';
   }
-  function platformRow() {   // the same, in the narrow list view (light background), at 70 %
-    var k = 0.7;
-    return '<p class="ring-platform" role="img" aria-label="' + esc(D.site.platform) + '">' +
-      '<img src="img/logo-openshift-icon.svg" alt="" height="' + PM.icon * k + '">' +
-      '<img src="img/openshift-wordmark.svg" alt="" height="' + PM.word * k + '">' +
-      '<span class="pm-div"></span><img src="img/logo-redhat-ai.png" alt="" height="' + PM.ai * k + '"></p>';
-  }
+
   function ring() {
     var ag = D.site.agent;
     var spokes = D.capabilities.map(function (c) { var p = RP[c.n];
@@ -207,8 +201,6 @@
       return '<a href="#/c/' + c.n + '" class="rnode" data-part="c' + c.n + '" data-cap="' + c.n + '" aria-label="' + esc(c.name + '. ' + c.short) + '">' +
         '<circle class="rn-b" cx="' + x + '" cy="' + y + '" r="38"/>' + icoAt(c.icon, x, y, 40) + label + '</a>';
     }).join('');
-    var list = '<div class="ring-list"><p class="ring-agent">' + ico('agent', 34) + '<span><b>' + esc(ag.title) + '</b> ' + esc(ag.line + '. ' + ag.more) + '</span></p>' + D.capabilities.map(function (c) {
-      return '<a class="capbtn capbtn-ico" href="#/c/' + c.n + '" data-part="c' + c.n + '">' + ico(c.icon, 26) + '<span><b>' + esc(c.name) + '</b>' + esc(c.short) + '</span></a>'; }).join('') + platformRow() + '</div>';
     return '<div id="ring"><div class="board ring"><svg class="board-svg" viewBox="0 0 1140 624" role="img" aria-label="One agent and the platform controls around it">' +
       '<defs><radialGradient id="glow" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#6ec6ff" stop-opacity=".30"/><stop offset="100%" stop-color="#6ec6ff" stop-opacity="0"/></radialGradient></defs>' +
       '<ellipse class="orbit" cx="' + RC.x + '" cy="' + RC.y + '" rx="300" ry="196"/>' +
@@ -218,7 +210,7 @@
         '<text class="core-t" x="' + RC.x + '" y="' + (RC.y + 40) + '" text-anchor="middle">' + esc(ag.title) + '</text>' +
         '<text class="core-s" x="' + RC.x + '" y="' + (RC.y + 62) + '" text-anchor="middle">' + esc(ag.line) + '</text></g>' +
       platformMark() +
-      nodes + '</svg></div>' + list + '</div>';
+      nodes + '</svg></div></div>';
   }
 
   /* ------------------------------------------------------------------ home: the overview, then the demo */

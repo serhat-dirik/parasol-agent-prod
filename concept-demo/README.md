@@ -48,7 +48,7 @@ All text is data. No text sits in the code.
 | `data/showcases.js` | Showcases 2 to 8: people, the board, the steps on both sides, how it is built, the proof table |
 | `app.js` | Drawing, icons and navigation |
 | `styles.css` | Look and layout |
-| `img/` | The platform under the ring and in the list view: the Red Hat OpenShift icon (from the OpenShift console) and wordmark, and the Red Hat AI logo; white versions for the dark board |
+| `img/` | The platform under the ring (the Red Hat OpenShift icon from the OpenShift console, its wordmark, the Red Hat AI logo; white versions for the dark board) and the product marks on the technology cards |
 
 To add a showcase, add an entry in `data/showcases.js` in the same shape, and a line in the list in `data/site.js`.
 
