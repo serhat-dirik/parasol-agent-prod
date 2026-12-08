@@ -8,7 +8,7 @@
   var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   var state = { route: 'home', cap: 1, showcase: 0, view: 'case', mode: 'unsecured', step: 0, part: 'groups',
-                rule: { who: 'rebecca', via: 'assistant', tool: 'approve_claim' }, filter: 0, capView: 'why', evView: 'records', tstep: -1, tvar: 0, link: 'payment', playing: false };
+                rule: { who: 'rebecca', via: 'assistant', tool: 'approve_claim' }, filter: 0, capView: 'why', evView: 'records', tstep: -1, tvar: 0, link: 'payment', playing: false, flip: false };
   var timer = null, raf = null;
 
   var VIEWS = [['case', 'The case'], ['play', 'Play it'], ['built', 'How it is built'], ['rule', 'Try the rule'], ['record', 'The record']];
@@ -261,7 +261,8 @@
     return '<section class="first"><div class="first-head"><h1>' + esc(D.site.headline) + '</h1><p class="lede">' + esc(D.site.lede) + '</p></div>' +
         '<div class="first-main"><div class="first-diff"><h2>What makes an agent different</h2><ul class="diffs">' + diff + '</ul>' +
             '<p class="hint">Point at a line. The controls that answer it light up.</p></div>' +
-          '<div class="first-ring">' + ring() + '</div></div>' +
+          '<div class="first-ring' + (state.flip ? ' is-flow' : '') + '">' + (state.flip ? pmap() : ring()) +
+            '<button type="button" class="flip" data-flip aria-pressed="' + state.flip + '">' + (state.flip ? '\u21BA The controls' : '\u21BB The full flow') + '</button></div></div>' +
         '<div class="first-foot"><p class="prod-links"><span>The platform:</span>' + prods + '</p>' +
           '<a class="btn btn-primary btn-down" href="#/showcases">See it in our demo →</a></div></section>';
   }
@@ -715,6 +716,7 @@
   }
 
   app.addEventListener('click', function (ev) {
+    if (ev.target.closest('[data-flip]')) { flip(); return; }
     var t = ev.target.closest('[data-filter],[data-link],[data-mode],[data-act],[data-step],[data-part-id],[data-rule],[data-tstep],[data-tact],[data-tvar]');
     if (!t) return;
     if (t.dataset.tstep || t.dataset.tact || t.dataset.tvar) { tClick(t); return; }
@@ -760,9 +762,16 @@
   app.addEventListener('mouseout', function (ev) { hoverCap(ev, false); });
   app.addEventListener('focusin', function (ev) { hoverCap(ev, true); });
   app.addEventListener('focusout', function (ev) { hoverCap(ev, false); });
+  /* the overview diagram flips between the controls around one agent and the full flow with every component */
+  function flip() {
+    state.flip = !state.flip; render();
+    var b = document.querySelector('.first-ring');
+    if (b && !reduceMotion) b.classList.add('is-flipping');
+  }
   /* keys: the arrows and PageDown / PageUp (a presenter remote) step through a flow first, then move to the next screen */
   document.addEventListener('keydown', function (ev) {
     if (ev.target.closest && ev.target.closest('input,textarea,select') || ev.altKey || ev.ctrlKey || ev.metaKey) return;
+    if (state.route === 'home' && (ev.key === 'f' || ev.key === 'F')) { flip(); return; }
     var k = ev.key, fwd = k === 'ArrowRight' || k === 'PageDown', back = k === 'ArrowLeft' || k === 'PageUp';
     if (state.route === 'cap' && state.capView === 'together') {
       if ((k === 'Enter' || k === ' ') && ev.target.closest && ev.target.closest('.sq-step')) { ev.preventDefault(); tClick(ev.target.closest('.sq-step')); return; }

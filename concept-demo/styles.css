@@ -758,3 +758,13 @@ a.also:hover { border-color: #0066cc; background: #eaf5ff; }
 /* content taller than its screen scrolls inside the screen; the head and the tabs stay */
 .fit .sb.is-long { overflow-y: auto; scrollbar-gutter: stable; padding-bottom: 8px; }
 .demos-foot { font-size: 14px; }
+
+/* the overview: flip the diagram to the full flow */
+.first-ring { position: relative; }
+.first-ring.is-flow .pmap { flex: 1; display: flex; min-height: 0; padding: 14px 16px; }
+.first-ring.is-flow .pmap .board-svg { height: 100%; }
+.first-ring.is-flipping { animation: flipIn .45s cubic-bezier(.2, .7, .3, 1); transform-origin: center; }
+@keyframes flipIn { from { transform: perspective(1400px) rotateY(-80deg); opacity: .2; } }
+@media (prefers-reduced-motion: reduce) { .first-ring.is-flipping { animation: none; } }
+.flip { position: absolute; top: 14px; right: 14px; z-index: 2; padding: 8px 14px; border: 1.5px solid var(--control); border-radius: 999px; background: rgba(19, 28, 38, .85); color: #fff; font-family: var(--display); font-weight: 700; font-size: 14.5px; }
+.flip:hover, .flip:focus-visible { background: var(--control); color: #0b1620; }

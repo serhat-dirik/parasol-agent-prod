@@ -28,7 +28,7 @@ A status label (GA, Technology Preview, Developer Preview) is shown only where R
 
 ## How to use it in a meeting
 
-1. Start on Overview. Read the headline. Point at the lines on the left; the controls that answer each line light up.
+1. Start on Overview. Read the headline. Point at the lines on the left; the controls that answer each line light up. "The full flow" (or the F key) flips the diagram to every component on the path of a request; flip it back with "The controls".
 2. Select the control the customer cares about. "Why it matters" and "Red Hat technology" carry the product conversation.
 3. Open "How it works together" for the technical audience. Press "Play the flow", or step with the keys, and talk over each step.
 4. Open "In our demo", or the showcases, when they ask to see it for real.
