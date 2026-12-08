@@ -112,10 +112,16 @@ platform's own records prove it.
 
 **1. What you need**
 
-* An OpenShift 4.22 or later cluster and a cluster-admin login. Everything else (OpenShift GitOps, the operators,
+* An OpenShift cluster (tested on 4.22) and a cluster-admin login. Everything else (OpenShift GitOps, the operators,
   Keycloak, OpenShift AI, Connectivity Link 1.5) is detected and installed only if missing.
 * Capacity needed for the demo is about 16 vCPU and 40 GiB of memory free across the workers, a default StorageClass
   for ReadWriteOnce volumes.
+* **Red Hat SAs:**
+  * Cluster: order [Field Sourced Content - OpenShift Base](https://catalog.demo.redhat.com/catalog/babylon-catalog-prod?item=babylon-catalog-prod/published.ocp-field-asset-shared.prod&utm_source=webapp&utm_medium=share-link)
+    from the Red Hat Demo Platform (internal). Two workers of 16 vCPU and 64 GiB are enough: the demo requests about
+    15 vCPU and 36 GiB.
+  * Models: [Red Hat MaaS](https://maas-rhdp-frontend.apps.maas.redhatworkshops.io/login) serves all four tested
+    models on one endpoint. Keys are per model: create one for each and put them in `install.env`.
 * On your workstation: [`oc`](https://mirror.openshift.com/pub/openshift-v4/clients/ocp/stable/), logged in as a
   cluster admin. The install runs in the cluster as Argo CD Jobs; the demo scripts (`scripts/reset.sh`,
   `scripts/evidence/*`) also need [`curl`](https://curl.se/download.html) and [`jq`](https://jqlang.org/download/),
