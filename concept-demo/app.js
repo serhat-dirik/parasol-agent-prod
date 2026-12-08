@@ -133,7 +133,7 @@
     var y = 560, ww = PM.word * PM.wordAR, aw = PM.ai * PM.aiAR, gap = 40;
     var x0 = RC.x - (PM.icon + 10 + ww + gap + aw) / 2, xd = x0 + PM.icon + 10 + ww + gap / 2;
     return '<g class="pmark" role="img" aria-label="' + esc(D.site.platform) + '">' +
-      '<image href="img/logo-openshift-icon.svg" x="' + x0 + '" y="' + y + '" width="' + PM.icon + '" height="' + PM.icon + '"/>' +
+      '<image href="img/logo-openshift-icon-reverse.svg" x="' + x0 + '" y="' + y + '" width="' + PM.icon + '" height="' + PM.icon + '"/>' +
       '<image href="img/openshift-wordmark-reverse.svg" x="' + (x0 + PM.icon + 10) + '" y="' + (y + (PM.icon - PM.word) / 2) + '" width="' + ww + '" height="' + PM.word + '"/>' +
       '<path class="pm-div" d="M' + xd + ' ' + (y + 4) + ' V' + (y + PM.icon - 4) + '"/>' +
       '<image href="img/logo-redhat-ai-reverse.png" x="' + (xd + gap / 2) + '" y="' + (y + (PM.icon - PM.ai) / 2) + '" width="' + aw + '" height="' + PM.ai + '"/></g>';
