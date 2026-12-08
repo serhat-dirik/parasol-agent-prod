@@ -9,6 +9,8 @@ The message: an AI agent is not just another container. You bring the agent. The
 Open `index.html` in a browser. There is no build step and no server.
 The only online parts are the fonts and the links to Red Hat pages. Without a connection the fonts fall back to the system font.
 
+It is also published with the guide: on GitHub Pages at `/concept-demo/`, and in a cluster's Showroom at `/antora/concept-demo/` (copied from the repository when the Showroom pod starts; `oc rollout restart deploy/showroom -n parasol-showroom` picks up a new version). Its guide links open the static guide on GitHub Pages and the Showroom itself on a cluster.
+
 ## What is in it
 
 Every screen fits the browser window, from a 1280 x 720 projector to a 1920 x 1080 display: screens are laid out on a 1600 x 900 canvas and scaled to the window, like slides. Short content is enlarged to use the screen; long content (many parts, code) keeps its size and scrolls under the screen's head.
