@@ -11,12 +11,14 @@ The only online parts are the fonts and the links to Red Hat pages. Without a co
 
 ## What is in it
 
-| Page | What it shows |
+Every screen fits the browser window, without scrolling, from a 1280 x 720 projector to a 1920 x 1080 display. Screens are laid out on a 1600 x 900 canvas and scaled to the window, like slides.
+
+| Section | Screens |
 |---|---|
-| Overview | One screen, no scrolling. What makes an agent different, and one agent with the platform controls around it. Each control opens its page. One button slides down to the demo. |
-| Demo showcases | The second part of the opening page. The scenarios of the demo, and the controls each one proves. All eight showcases can be played step by step, without and with the platform. Each one has four views: the case, play it, how it is built, the record. |
-| Controls | One page per control, with three views. "On the platform": why agents need it, what the platform does, the Red Hat technology and the documentation. "How it works together": the components one level down, as a flow you can play step by step, and the other controls seen from this one. "In our demo": how it is built and seen in the demo. |
-| Evidence | Monitoring, auditing and evidence. What the platform records, one payout followed back to the release, and an operator's night with the kill switch. |
+| Overview | What makes an agent different, and one agent with the platform controls around it. Each control opens its screens. |
+| Demo showcases | The eight scenarios, and the controls each one proves. Each showcase has: the case, play it (without and with the platform, step by step), how it is built, the record; Showcase 1 also has "try the rule". |
+| Evidence | What the platform records, one payout followed back to the release, an operator's night, the kill switch. |
+| Controls | Per control: why it matters, Red Hat technology (with the documentation), where it sits, how it works together (a flow played step by step), in our demo. |
 
 The controls are: Isolation, Identity, Tool authorization, Guardrails, Model access, Lifecycle gate, Observability and control.
 
@@ -25,12 +27,12 @@ A status label (GA, Technology Preview, Developer Preview) is shown only where R
 ## How to use it in a meeting
 
 1. Start on Overview. Read the headline. Point at the lines on the left; the controls that answer each line light up.
-2. Select the control the customer cares about. Stay on "On the platform" for the product conversation. Use the documentation links for follow-up.
-3. Open "How it works together" for the technical audience. Press "Play the flow", or use the arrow keys, and talk over each step.
-4. Switch to "In our demo", or slide down to the showcases, when they ask to see it for real.
+2. Select the control the customer cares about. "Why it matters" and "Red Hat technology" carry the product conversation.
+3. Open "How it works together" for the technical audience. Press "Play the flow", or step with the keys, and talk over each step.
+4. Open "In our demo", or the showcases, when they ask to see it for real.
 5. Open Evidence when the question is audit, monitoring or how to stop an agent.
 
-Keyboard: left and right arrows move through the steps, in a flow and when a showcase is playing.
+Keys, and a presenter remote: right arrow or PageDown steps through a flow or a played showcase (unsecured, then secured), then moves to the next screen; left arrow or PageUp goes back. "Next" at the top right of every screen shows where you go next.
 
 ## Change the content
 
