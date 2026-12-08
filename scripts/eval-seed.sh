@@ -76,10 +76,9 @@ YAML
   done
 fi
 summary=$(oc logs job/$JOB -n $NS 2>/dev/null | sed -n 's/^SUMMARY //p' | tail -1 || true)
-# a completed Job can lose its pod (cluster restart, node drain): the runs stay in MLflow, only the summary is gone
-if [ -z "$summary" ] && [ -z "$(oc get pods -n $NS -l job-name=$JOB -o name)" ] \
-   && [ "$(oc get job $JOB -n $NS -o jsonpath='{.status.succeeded}')" = 1 ]; then
-  echo "golden-set runs: job/$JOB completed $(oc get job $JOB -n $NS -o jsonpath='{.status.completionTime}'); its pod is gone, the runs are in MLflow experiment parasol-agent-eval"
+# a completed Job can lose its pod or its log (cluster restart, node drain): the runs stay in MLflow, only the summary is gone
+if [ -z "$summary" ] && [ "$(oc get job $JOB -n $NS -o jsonpath='{.status.succeeded}')" = 1 ]; then
+  echo "golden-set runs: job/$JOB completed $(oc get job $JOB -n $NS -o jsonpath='{.status.completionTime}'); its log is gone, the runs are in MLflow experiment parasol-agent-eval"
   exit 0
 fi
 [ -n "$summary" ] || { echo "no SUMMARY in job/$JOB log (still running or failed): oc logs job/$JOB -n $NS"; exit 1; }
