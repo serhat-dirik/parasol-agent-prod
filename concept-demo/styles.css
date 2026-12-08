@@ -436,7 +436,7 @@ a.tag:hover { background: #cfe7ff; }
 .ring.board { position: relative; flex: 1; min-height: 0; padding: 0; background: radial-gradient(120% 120% at 50% 45%, #1b2836 0%, #131c26 60%, #0e151d 100%); }
 .ring .board-svg { position: absolute; left: 12px; top: 8px; width: calc(100% - 24px); height: calc(100% - 16px); }
 .orbit { fill: none; stroke: var(--board-line); stroke-width: 1.6; stroke-dasharray: 1 8; stroke-linecap: round; }
-.orbit-t { fill: var(--board-muted); font-size: 14.5px; letter-spacing: .14em; text-transform: uppercase; font-family: var(--display); font-weight: 700; }
+.pm-div { stroke: var(--board-line); stroke-width: 1.5; }
 .ring .spoke { stroke: var(--board-line); stroke-width: 1.4; fill: none; transition: stroke .2s ease, opacity .2s ease; }
 .ring .spoke.is-lit { stroke: var(--control); stroke-width: 3; }
 .ring .spoke.is-quiet { opacity: .25; }

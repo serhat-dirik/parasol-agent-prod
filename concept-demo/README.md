@@ -46,6 +46,7 @@ All text is data. No text sits in the code.
 | `data/showcases.js` | Showcases 2 to 8: people, the board, the steps on both sides, how it is built, the proof table |
 | `app.js` | Drawing, icons and navigation |
 | `styles.css` | Look and layout |
+| `img/` | The Red Hat OpenShift and Red Hat AI logos under the ring, reverse versions for the dark board |
 
 To add a showcase, add an entry in `data/showcases.js` in the same shape, and a line in the list in `data/site.js`.
 

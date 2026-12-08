@@ -126,6 +126,15 @@
     if (line) out.push(line);
     return out;
   }
+  /* the platform under the ring: the two product logos (img/, reverse versions for the dark board), named by site.platform */
+  function platformMark() {
+    var y = 560, h = 44, os = { w: h * 229 / 76 }, ai = { h: 33 }; ai.w = ai.h * 1910 / 384;
+    var gap = 44, x0 = RC.x - (os.w + gap + ai.w) / 2;
+    return '<g class="pmark" role="img" aria-label="' + esc(D.site.platform) + '">' +
+      '<image href="img/logo-openshift-reverse.svg" x="' + x0 + '" y="' + y + '" width="' + os.w + '" height="' + h + '"/>' +
+      '<path class="pm-div" d="M' + (x0 + os.w + gap / 2) + ' ' + (y + 4) + ' V' + (y + h - 4) + '"/>' +
+      '<image href="img/logo-redhat-ai-reverse.png" x="' + (x0 + os.w + gap) + '" y="' + (y + (h - ai.h) / 2) + '" width="' + ai.w + '" height="' + ai.h + '"/></g>';
+  }
   function ring() {
     var ag = D.site.agent;
     var spokes = D.capabilities.map(function (c) { var p = RP[c.n];
@@ -142,7 +151,7 @@
     }).join('');
     var list = '<div class="ring-list"><p class="ring-agent">' + ico('agent', 34) + '<span><b>' + esc(ag.title) + '</b> ' + esc(ag.line + '. ' + ag.more) + '</span></p>' + D.capabilities.map(function (c) {
       return '<a class="capbtn capbtn-ico" href="#/c/' + c.n + '" data-part="c' + c.n + '">' + ico(c.icon, 26) + '<span><b>' + esc(c.name) + '</b>' + esc(c.short) + '</span></a>'; }).join('') + '</div>';
-    return '<div id="ring"><div class="board ring"><svg class="board-svg" viewBox="0 0 1140 566" role="img" aria-label="One agent and the platform controls around it">' +
+    return '<div id="ring"><div class="board ring"><svg class="board-svg" viewBox="0 0 1140 624" role="img" aria-label="One agent and the platform controls around it">' +
       '<defs><radialGradient id="glow" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#6ec6ff" stop-opacity=".30"/><stop offset="100%" stop-color="#6ec6ff" stop-opacity="0"/></radialGradient></defs>' +
       '<ellipse class="orbit" cx="' + RC.x + '" cy="' + RC.y + '" rx="300" ry="196"/>' +
       '<circle cx="' + RC.x + '" cy="' + RC.y + '" r="190" fill="url(#glow)"/>' + spokes +
@@ -150,7 +159,7 @@
       '<g class="agent-core"><circle cx="' + RC.x + '" cy="' + RC.y + '" r="94"/>' + icoAt('agent', RC.x, RC.y - 30, 66) +
         '<text class="core-t" x="' + RC.x + '" y="' + (RC.y + 40) + '" text-anchor="middle">' + esc(ag.title) + '</text>' +
         '<text class="core-s" x="' + RC.x + '" y="' + (RC.y + 62) + '" text-anchor="middle">' + esc(ag.line) + '</text></g>' +
-      '<text class="orbit-t" x="' + RC.x + '" y="550" text-anchor="middle">' + esc(D.site.platform) + '</text>' +
+      platformMark() +
       nodes + '</svg></div>' + list + '</div>';
   }
 
