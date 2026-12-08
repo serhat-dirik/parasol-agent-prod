@@ -24,6 +24,7 @@ spec:
                 -Dgreenmail.tls.keystore.file=/home/greenmail/greenmail.p12
                 -Dgreenmail.tls.keystore.password=changeit
                 -Dgreenmail.users.login=email
+                -Dgreenmail.startup.timeout=30000
                 -Dgreenmail.users=marcus:marcus@parasol.example
           ports:
             - {name: smtp, containerPort: 3025}
@@ -32,6 +33,10 @@ spec:
           readinessProbe:
             httpGet: {path: /api/service/readiness, port: api}
             periodSeconds: 10
+          livenessProbe:   # a server that failed to start leaves the JVM up without its API: restart it
+            tcpSocket: {port: api}
+            initialDelaySeconds: 60
+            periodSeconds: 20
           resources:
             requests: {cpu: 50m, memory: 256Mi}
             limits: {memory: 512Mi}
