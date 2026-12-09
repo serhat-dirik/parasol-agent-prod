@@ -283,6 +283,10 @@ checks its start state.
   (namespace `openshell`, every 2 minutes) starts it again, and so do the reset and `./install.sh`. The first runs of
   the two-minute CronJobs after the start (`assistant-memory-scan`, `parasol-nemo-warmup`) can fail because DNS or a
   gateway is not up yet; the next run succeeds.
+  If applications stay sync status `Unknown` with `unable to resolve parseableType for GroupVersionKind:
+  route.openshift.io/v1, Kind=Route`, the Argo CD controller started before the Route API was serving and does not
+  apply changes (Showcase 8's plug never reaches the free portal). Restart it:
+  `oc delete pod openshift-gitops-application-controller-0 -n openshift-gitops`.
 * **MaaS shows Not Ready for a few minutes on OpenShift AI 3.5.4.** `maas-controller` (namespace
   `redhat-ods-applications`) restarts after running out of memory, several times an hour; model calls keep working and
   it recovers on its own.
