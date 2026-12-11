@@ -277,6 +277,9 @@
       return '<div class="cmp-col"><h5>' + esc(c.title) + '</h5>' + c.rows.map(function (r) {
         var changed = k === 'right' && r[0] === 'client' ? ' class="changed"' : '';
         return '<div' + changed + '><i>' + esc(r[0]) + '</i><span>' + esc(r[1]) + '</span></div>'; }).join('') + '</div>'; }).join('') + '</div>';
+    if (p.ways) x += (p.ways.title ? '<h4 class="blk-t">' + esc(p.ways.title) + '</h4>' : '') + '<div class="ways">' + p.ways.items.map(function (w) {
+      return '<div class="wcard"><h5>' + esc(w.name) + '</h5><p>' + esc(w.how) + '</p><p class="wcard-used"><i>Used by</i>' + esc(w.used) + '</p></div>'; }).join('') + '</div>' +
+      (p.ways.note ? '<p class="ways-note">' + esc(p.ways.note) + '</p>' : '');
     if (p.code) x += '<figure class="code"><figcaption>' + esc(p.code.title) + '</figcaption><pre>' + p.code.lines.map(esc).join('\n') + '</pre>' +
       (p.code.file ? '<p class="file">' + esc(p.code.file) + '</p>' : '') + '</figure>';
     return x;
@@ -349,7 +352,7 @@
       var see = '<h3>How you see it working</h3><ul class="see">' + c.demo.see.map(function (s) { return '<li><p>' + esc(s.what) + '</p><p class="where">' + (s.link ? '<a href="' + s.link + '">' + esc(s.where) + '</a>' : esc(s.where)) + '</p></li>'; }).join('') + '</ul>';
       var all = c.showcases.length === D.showcases.length;
       var proves = '<h3>The showcases that prove it</h3>' + (all ? '<p class="group-note">It limits the damage in every showcase.</p>' + sampleRows([1]) : sampleRows(c.showcases));
-      var kept = c.demo.blocks.map(function (b) { return oneBlock({ table: b.table, compare: b.compare }); }).join('');
+      var kept = c.demo.blocks.map(function (b) { return oneBlock({ table: b.table, compare: b.compare, ways: b.ways }); }).join('');
       var code = c.demo.blocks.map(function (b) { return b.code ? oneBlock({ code: b.code }) : ''; }).join('');
       var three = kept && code;   // a table and a code sample: one column each
       body = (c.demo.intro ? '<p class="cap2-intro">' + esc(c.demo.intro) + '</p>' : '') +

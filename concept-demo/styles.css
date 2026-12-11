@@ -236,6 +236,12 @@ a.row:hover { background: var(--mist); }
 .cmp-col h5 { font-family: var(--display); font-size: 14px; margin-bottom: 8px; }
 .cmp-col i { font-style: normal; color: var(--muted); display: inline-block; width: 62px; }
 .cmp-col .changed span { background: #fdf1cf; padding: 1px 5px; border-radius: 3px; font-weight: 500; }
+.ways { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 4px 0 8px; }
+.wcard { display: flex; flex-direction: column; border: 1.5px solid var(--line); border-radius: 8px; padding: 10px 12px; font-size: 13.5px; line-height: 1.4; }
+.wcard h5 { font-family: var(--display); font-size: 14px; margin-bottom: 6px; }
+.wcard-used { margin-top: auto; padding-top: 8px; color: var(--ink); }
+.wcard-used i { display: block; font-style: normal; font-size: 12px; color: var(--muted); }
+.ways-note { font-size: 13.5px; color: var(--muted); margin-bottom: 8px; }
 .code { margin: 4px 0 16px; }
 .code figcaption { font-family: var(--display); font-weight: 500; font-size: 14px; margin-bottom: 6px; }
 .code pre { margin: 0; background: var(--board); color: var(--board-ink); padding: 14px 16px; border-radius: 8px; font-size: 13.5px; line-height: 1.55; overflow-x: auto; }

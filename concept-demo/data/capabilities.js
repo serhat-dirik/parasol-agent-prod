@@ -56,7 +56,7 @@ window.DEMO.capabilities = [
     } },
 
   { n: 2, icon: 'id', name: 'Identity', short: 'The agent acts for a person, never above them',
-    map: ['keycloak', 'agent', 'gateway'], showcases: [1, 3, 4],
+    map: ['keycloak', 'agent', 'gateway'], showcases: [1, 3, 4, 6],
     why: 'A microservice calls an API as itself. An agent calls a tool because a person asked it to. If the agent acts with its own rights, every user gets everything the agent can do, and reads everything the agent can read.',
     does: [
       'The agent exchanges the user\'s token for one issued to itself, on the user\'s behalf.',
@@ -81,11 +81,20 @@ window.DEMO.capabilities = [
       intro: 'On every tool call the claims assistant exchanges the user\'s token. The same identity decides which documents a search may read, down to the database rows.',
       blocks: [
         { compare: { left: { title: "Rebecca's login token", rows: [['user', 'rebecca'], ['client', 'parasol-portal'], ['tools', 'her five tool roles']] },
-                     right: { title: 'The token the agent obtains for her', rows: [['user', 'rebecca'], ['client', 'parasol-claims-agent'], ['tools', 'her five tool roles']] } } }
+                     right: { title: 'The token the agent obtains for her', rows: [['user', 'rebecca'], ['client', 'parasol-claims-agent'], ['tools', 'her five tool roles']] } } },
+        { ways: { title: 'Three ways an agent gets its identity', items: [
+          { name: 'Kubernetes service account', how: 'The kubelet writes a short-lived token file into the pod and rotates it.',
+            used: 'The claims and fraud-check agents, to sign in to Keycloak. Showcases 1 to 3.' },
+          { name: 'SPIFFE ID', how: 'The pod asks the SPIRE agent on its node, over a mounted socket. A pod that matches gets an ID; no API mints one.',
+            used: "Marcus's assistant, from its sandbox (Showcase 4). Tekton Chains, to sign (Showcase 6)." },
+          { name: 'Keycloak agent principal', how: 'The agent is its own client in Keycloak, with an owner and a ceiling. It signs in with one of the other two, with no secret.',
+            used: 'agent-marcus (Showcase 4). parasol-claims-agent and parasol-fraud-agent.' }
+        ], note: 'The first two prove which workload is calling. Keycloak decides what the agent may do.' } }
       ],
       see: [
         { what: 'One event per chat turn, with the person and the agent\'s workload identity.', where: 'Keycloak, Events, type TOKEN_EXCHANGE' },
-        { what: 'Every tool span carries the user and the agent.', where: 'MLflow, Traces, attributes enduser.id and gen_ai.agent.name' }
+        { what: 'Every tool span carries the user and the agent.', where: 'MLflow, Traces, attributes enduser.id and gen_ai.agent.name' },
+        { what: 'Each agent signs in with no secret: its token file or its SPIFFE ID.', where: 'Keycloak, Clients, Credentials: federated, through openshift-sa or spiffe' }
       ]
     } },
 
