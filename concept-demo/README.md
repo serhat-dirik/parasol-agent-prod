@@ -19,6 +19,7 @@ Every screen fits the browser window, from a 1280 x 720 projector to a 1920 x 10
 |---|---|
 | Overview | What makes an agent different, and one agent with the platform controls around it. Each control opens its screens. |
 | Controls | Per control: why it matters, Red Hat technology (with the documentation), where it sits, how it works together (a flow played step by step), in our demo. |
+| Agent identity | After the Identity control (button "How agent identity works"): why an agent needs its own ID, the Kubernetes service account token and SPIFFE issuance as flows played step by step, where SPIFFE is used, the Keycloak agent principal, and which to use. |
 | Demo showcases | The eight scenarios, and the controls each one proves. Each showcase has: the case, play it (without and with the platform, step by step), how it is built, the record; Showcase 1 also has "try the rule". |
 | Evidence | What the platform records, one payout followed back to the release, an operator's night, the kill switch. |
 
@@ -45,6 +46,7 @@ All text is data. No text sits in the code.
 | `data/site.js` | Headline, the "what makes an agent different" lines, product links, the list of showcases |
 | `data/capabilities.js` | The controls: text, Red Hat technology with status, documentation links, the demo view, mapped showcases |
 | `data/together.js` | The flow of each control: the components, the steps between them, the other controls seen from here |
+| `data/identity.js` | Agent identity: the text, the two flows (same format as `data/together.js`), the use cases and the comparison |
 | `data/evidence.js` | The records, the audit chain, the operator's night |
 | `data/showcase1.js` | Showcase 1: people, steps, policy, records |
 | `data/showcases.js` | Showcases 2 to 8: people, the board, the steps on both sides, how it is built, the proof table |

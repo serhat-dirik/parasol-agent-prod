@@ -774,3 +774,27 @@ a.also:hover { border-color: #0066cc; background: #eaf5ff; }
 @media (prefers-reduced-motion: reduce) { .first-ring.is-flipping { animation: none; } }
 .flip { position: absolute; top: 14px; right: 14px; z-index: 2; padding: 8px 14px; border: 1.5px solid var(--control); border-radius: 999px; background: rgba(19, 28, 38, .85); color: #fff; font-family: var(--display); font-weight: 700; font-size: 14.5px; }
 .flip:hover, .flip:focus-visible { background: var(--control); color: #0b1620; }
+
+/* agent identity: the deep dive after the Identity control */
+.id-dive { display: inline-block; margin-top: 10px; padding: 6px 12px; border: 1.5px solid var(--ink); border-radius: 999px; font-family: var(--display); font-weight: 500; font-size: 14px; color: var(--ink); text-decoration: none; white-space: nowrap; }
+.id-dive:hover, .id-dive:focus-visible { background: var(--ink); color: var(--paper); }
+.id-lede { font-size: 17px; line-height: 1.45; max-width: 130ch; margin: 0 0 6px; }
+.sb-idflow .tg-also { padding-top: 10px; }
+.sb-idflow .also-plain span { font-size: 13.5px; }
+.id-gen { margin: 0 0 18px; padding-left: 20px; font-size: 16px; }
+.id-gen li { margin-bottom: 6px; }
+.id-use .does-c + .code { margin-top: 16px; }
+.id-pat { grid-template-columns: 1fr 1fr; }
+.id-pat .cmp-col { font-family: var(--text); font-size: 14.5px; }
+.id-pat .cmp-col > div { font-family: var(--mono); font-size: 13px; }
+.id-pat .cmp-col i { width: 54px; }
+.id-who { font-weight: 500; margin-bottom: 4px; }
+.id-how { color: var(--muted); margin-bottom: 10px; }
+.id-more { margin-top: 14px; font-size: 15px; }
+.id-h { font-size: 20px; margin: 26px 0 10px; }
+.id-used { display: grid; gap: 8px; }
+.id-u { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 4fr) 270px; gap: 16px; align-items: center; padding: 10px 14px; border: 1.5px solid var(--line); border-radius: 8px; font-size: 15.5px; }
+.id-scs { display: flex; gap: 6px; justify-content: flex-end; }
+.id-sc { padding: 3px 10px; border-radius: 999px; background: var(--board); color: var(--control); font-size: 13px; text-decoration: none; white-space: nowrap; }
+.id-sc:hover, .id-sc:focus-visible { text-decoration: underline; }
+.sb-id .cap2 { border: 0; padding-top: 0; gap: 48px; }

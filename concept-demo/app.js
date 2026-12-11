@@ -13,6 +13,7 @@
 
   var VIEWS = [['case', 'The case'], ['play', 'Play it'], ['built', 'How it is built'], ['rule', 'Try the rule'], ['record', 'The record']];
   var CAPVIEWS = [['why', '', 'Why it matters'], ['tech', '/tech', 'Red Hat technology'], ['map', '/map', 'Where it sits'], ['together', '/together', 'How it works together'], ['demo', '/demo', 'In our demo']];
+  var IDVIEWS = [['why', '', 'Why an ID'], ['sa', '/sa', 'Service account'], ['spiffe', '/spiffe', 'SPIFFE: issuing'], ['use', '/use', 'SPIFFE: in use'], ['principal', '/principal', 'Keycloak principal'], ['choose', '/choose', 'Which to use']];
   var EVVIEWS = [['records', '', 'What is recorded'], ['chain', '/chain', 'One payout, followed back'], ['night', '/night', 'An operator\u2019s night'], ['kill', '/kill', 'The kill switch']];
 
   function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
@@ -42,14 +43,15 @@
   function suffixOf(list, v) { return list.filter(function (x) { return x[0] === v; })[0][1]; }
   function here() {
     var r = state.route;
-    return r === 'cap' ? '#/c/' + state.cap + suffixOf(CAPVIEWS, state.capView) : r === 'evidence' ? '#/evidence' + suffixOf(EVVIEWS, state.evView)
+    return r === 'cap' ? '#/c/' + state.cap + suffixOf(CAPVIEWS, state.capView) : r === 'ident' ? '#/identity' + suffixOf(IDVIEWS, state.idView) : r === 'evidence' ? '#/evidence' + suffixOf(EVVIEWS, state.evView)
       : r === 'showcases' ? '#/showcases' : r === 'showcase' ? '#/s/' + state.showcase + '/' + state.view : '#/';
   }
   var ORDER = null;
   function order() {   // the menu order: overview, the controls, the showcases, the evidence. The pager and the keys walk this list
     if (ORDER) return ORDER;
     var o = [['#/', 'Overview']];
-    D.capabilities.forEach(function (c) { CAPVIEWS.forEach(function (v) { o.push(['#/c/' + c.n + v[1], c.name + ': ' + v[2]]); }); });
+    D.capabilities.forEach(function (c) { CAPVIEWS.forEach(function (v) { o.push(['#/c/' + c.n + v[1], c.name + ': ' + v[2]]); });
+      if (c.n === 2) IDVIEWS.forEach(function (v) { o.push(['#/identity' + v[1], 'Agent identity: ' + v[2]]); }); });   // the deep dive follows its control
     o.push(['#/showcases', 'Demo showcases']);
     D.showcases.forEach(function (s) { var d = D.details[s.n]; if (d) VIEWS.forEach(function (v) { if (v[0] !== 'rule' || d.rule) o.push(['#/s/' + s.n + '/' + v[0], 'Showcase ' + s.n + ': ' + v[1]]); }); });
     EVVIEWS.forEach(function (v) { o.push(['#/evidence' + v[1], 'Evidence: ' + v[2]]); });
@@ -62,6 +64,7 @@
     var m = (location.hash || '#/').replace(/^#\/?/, '').split('/'), from = pos(here());
     state.route = 'home';
     if (m[0] === 'c' && cap(parseInt(m[1], 10))) { state.route = 'cap'; if (state.cap !== parseInt(m[1], 10)) state.tvar = 0; state.cap = parseInt(m[1], 10); state.capView = viewOf(CAPVIEWS, m[2]); state.tstep = -1; }
+    else if (m[0] === 'identity') { state.route = 'ident'; state.idView = viewOf(IDVIEWS, m[1]); state.tstep = -1; }
     else if (m[0] === 'evidence') { state.route = 'evidence'; state.evView = viewOf(EVVIEWS, m[1]); }
     else if (m[0] === 'showcases') state.route = 'showcases';
     else if (m[0] === 's' && D.details[parseInt(m[1], 10)]) {
@@ -79,7 +82,7 @@
   function drawNav() {
     var items = [['home', '#/', 'Overview'], ['cap', '#/c/' + state.cap, 'Controls'], ['demos', '#/showcases', 'Demo showcases'], ['evidence', '#/evidence', 'Evidence']];
     nav.innerHTML = items.map(function (i) {
-      var on = i[0] === 'demos' ? state.route === 'showcase' || state.route === 'showcases' : state.route === i[0];
+      var on = i[0] === 'demos' ? state.route === 'showcase' || state.route === 'showcases' : i[0] === 'cap' ? state.route === 'cap' || state.route === 'ident' : state.route === i[0];
       return '<a class="nav-item' + (on ? ' is-on' : '') + '" href="' + i[1] + '"' + (on ? ' aria-current="page"' : '') + '>' + i[2] + '</a>';
     }).join('');
     document.getElementById('guide-link').href = guide();
@@ -271,7 +274,7 @@
   function oneBlock(p) {
     var x = '';
     if (p.table) x += (p.table.title ? '<h4 class="blk-t">' + esc(p.table.title) + '</h4>' : '') + '<table class="tbl"><thead><tr>' + p.table.head.map(function (h) { return '<th>' + esc(h) + '</th>'; }).join('') + '</tr></thead><tbody>' +
-      p.table.rows.map(function (r) { return '<tr>' + r.map(function (c, k) { return '<td' + (k && !p.table.title ? ' class="mono"' : '') + '>' + esc(c) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table>';
+      p.table.rows.map(function (r) { return '<tr>' + r.map(function (c, k) { return '<td' + (k && !p.table.title && !p.table.plain ? ' class="mono"' : '') + '>' + esc(c) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table>';
     if (p.compare) x += '<div class="cmp">' + ['left', 'right'].map(function (k) {
       var c = p.compare[k];
       return '<div class="cmp-col"><h5>' + esc(c.title) + '</h5>' + c.rows.map(function (r) {
@@ -325,28 +328,36 @@
   }
   function tflow() { var t = D.together[state.cap], l = [t].concat(t.variants || []); return l[state.tvar] || t; }
   function together(c) {
-    var base = D.together[c.n], all = [base].concat(base.variants || []), t = tflow(), s = state.tstep, n = t.steps.length, st = s >= 0 ? t.steps[s] : null;
-    var pips = t.steps.map(function (_, k) { return '<button type="button" class="pip' + (k === s ? ' is-on' : k < s ? ' is-past' : '') + '" data-tstep="' + k + '" aria-label="Step ' + (k + 1) + '"></button>'; }).join('');
-    var cap2 = st ? '<p class="sq-step-n">Step ' + (s + 1) + ' of ' + n + '</p><p class="sq-step-t">' + esc(st.text) + '</p>'
-      : '<p class="sq-step-n">' + n + ' steps</p><p class="sq-step-t">' + esc(t.lede) + '</p>';
+    var base = D.together[c.n], all = [base].concat(base.variants || []), t = tflow();
     var pick = all.length > 1 ? '<div class="seg tvars" role="group" aria-label="Pattern">' + all.map(function (f, k) { return '<button type="button" class="seg-b' + (k === (state.tvar || 0) ? ' is-on' : '') + '" data-tvar="' + k + '">' + esc(f.name) + '</button>'; }).join('') + '</div>' : '';
     var also = base.also.map(function (o) {
       if (o.cap) { var k = cap(o.cap); return '<a class="also" href="#/c/' + k.n + '/together">' + ico(k.icon, 26) + '<span><b>' + esc(k.name) + '</b>' + esc(o.text) + '</span></a>'; }
       return '<div class="also also-plain"><span><b>' + esc(o.name) + '</b>' + esc(o.text) + '</span></div>'; }).join('');
-    return '<section class="tg">' + pick + '<div class="tg-board">' + seq(t, s) + '</div>' +
+    return '<section class="tg">' + pick + stepper(t) + '</section>' +
+      '<section class="tg-also"><h3>The other controls, seen from here</h3><div class="alsos">' + also + '</div></section>';
+  }
+  /* a flow and its player: the diagram, the step text, back / next / play */
+  function stepper(t) {
+    var s = state.tstep, n = t.steps.length, st = s >= 0 ? t.steps[s] : null;
+    var pips = t.steps.map(function (_, k) { return '<button type="button" class="pip' + (k === s ? ' is-on' : k < s ? ' is-past' : '') + '" data-tstep="' + k + '" aria-label="Step ' + (k + 1) + '"></button>'; }).join('');
+    var cap2 = st ? '<p class="sq-step-n">Step ' + (s + 1) + ' of ' + n + '</p><p class="sq-step-t">' + esc(st.text) + '</p>'
+      : '<p class="sq-step-n">' + n + ' steps</p><p class="sq-step-t">' + esc(t.lede) + '</p>';
+    return '<div class="tg-board">' + seq(t, s) + '</div>' +
         '<div class="sq-cap"><div class="sq-cap-t">' + cap2 + '</div>' +
           '<div class="ctl"><button type="button" class="btn" data-tact="back"' + (s <= 0 ? ' disabled' : '') + '>Back</button><div class="pips">' + pips + '</div>' +
             '<button type="button" class="btn" data-tact="next"' + (s >= n - 1 ? ' disabled' : '') + '>Next</button>' +
             '<button type="button" class="btn btn-primary" data-tact="auto">' + (state.playing ? 'Pause' : s >= 0 ? 'Play on' : 'Play the flow') + '</button>' +
-            (s >= 0 ? '<button type="button" class="btn btn-ghost" data-tact="all">Show all</button>' : '') + '</div></div></section>' +
-      '<section class="tg-also"><h3>The other controls, seen from here</h3><div class="alsos">' + also + '</div></section>';
+            (s >= 0 ? '<button type="button" class="btn btn-ghost" data-tact="all">Show all</button>' : '') + '</div></div>';
   }
+  /* the flow on the current screen: a control's How it works together, or a flow tab of Agent identity */
+  function curFlow() { return state.route === 'ident' ? (D.identity[state.idView] || {}).flow : tflow(); }
+  function onFlow() { return state.route === 'cap' && state.capView === 'together' || state.route === 'ident' && !!curFlow(); }
   function capability() {
     var c = cap(state.cap), v = state.capView, base = '#/c/' + c.n, body;
     var picks = D.capabilities.map(function (k) { var on = k.n === c.n;
       return '<a class="cdot' + (on ? ' is-on' : '') + '" href="#/c/' + k.n + suffixOf(CAPVIEWS, v) + '" title="' + esc(k.name) + '" aria-label="' + esc(k.name) + '"' + (on ? ' aria-current="page"' : '') + '>' + ico(k.icon, 22) + '</a>'; }).join('');
     var head = shead({ crumb: '<a href="#/">Overview</a> / Control ' + c.n + ' of ' + D.capabilities.length, icon: c.icon, title: c.name, sub: c.short + '.',
-      side: '<nav class="cdots" aria-label="Controls">' + picks + '</nav>', nav: tabs(CAPVIEWS, v, base) });
+      side: '<nav class="cdots" aria-label="Controls">' + picks + '</nav>' + (c.n === 2 ? '<a class="id-dive" href="#/identity">How agent identity works \u2192</a>' : ''), nav: tabs(CAPVIEWS, v, base) });
     if (v === 'together') body = together(c);
     else if (v === 'demo') {
       var see = '<h3>How you see it working</h3><ul class="see">' + c.demo.see.map(function (s) { return '<li><p>' + esc(s.what) + '</p><p class="where">' + (s.link ? '<a href="' + s.link + '">' + esc(s.where) + '</a>' : esc(s.where)) + '</p></li>'; }).join('') + '</ul>';
@@ -375,6 +386,46 @@
         '<div class="why-r"><h3>What the platform does</h3><ol class="does-c">' + does + '</ol></div></section>';
     }
     return head + '<div class="sb sb-cap sb-' + v + '">' + body + '</div>';
+  }
+
+  /* ------------------------------------------------------------------ agent identity: the deep dive after the Identity control */
+  function numbered(list) {
+    return '<ol class="does-c">' + list.map(function (d, i) { var k = d.indexOf(': '), t = k > 0 && k < 40 ? d.slice(0, k) : '';
+      return '<li><b>' + (i + 1) + '</b><div>' + (t ? '<h4>' + esc(t) + '</h4><p>' + esc(d.charAt(k + 2).toUpperCase() + d.slice(k + 3)) + '</p>' : '<p>' + esc(d) + '</p>') + '</div></li>'; }).join('') + '</ol>';
+  }
+  function scLinks(list) { return list.map(function (n) { return '<a class="id-sc" href="#/s/' + n + '/case">Showcase ' + n + '</a>'; }).join(''); }
+  function identity() {
+    var I = D.identity, v = state.idView, body, cls = v;
+    if (v === 'sa' || v === 'spiffe') {
+      var x = I[v];
+      cls = 'together sb-idflow';
+      body = '<section class="tg">' + stepper({ lede: x.lede, actors: x.flow.actors, steps: x.flow.steps }) + '</section>' +
+        '<section class="tg-also"><div class="alsos">' + x.notes.map(function (o) { return '<div class="also also-plain"><span><b>' + esc(o.name) + '</b>' + esc(o.text) + '</span></div>'; }).join('') + '</div></section>';
+    } else if (v === 'use') {
+      var u = I.use;
+      body = '<section class="cap2 id-use"><div><h3>In the demo</h3><ol class="does-c">' +
+          u.cases.map(function (c, i) { return '<li><b>' + (i + 1) + '</b><div><h4>' + esc(c.name) + '</h4><p>' + esc(c.text) + '</p></div></li>'; }).join('') + '</ol>' + oneBlock({ code: u.code[1] }) + '</div>' +
+        '<div><h3>Also good for</h3><ul class="id-gen">' + u.general.map(function (g) { return '<li>' + esc(g) + '</li>'; }).join('') + '</ul>' +
+          oneBlock({ code: u.code[0] }) + '</div></section>';
+    } else if (v === 'principal') {
+      var p = I.principal;
+      body = '<section class="why"><div class="why-l"><h3>What Keycloak holds for each agent</h3><p class="id-lede">' + esc(p.lede) + '</p>' + numbered(p.holds) + '</div>' +
+        '<div class="why-r"><h3>Two patterns</h3><div class="cmp id-pat">' + p.patterns.map(function (x) {
+          return '<div class="cmp-col"><h5>' + esc(x.name) + '</h5><p class="id-who">' + esc(x.who) + '</p><p class="id-how">' + esc(x.how) + '</p>' +
+            x.token.map(function (r) { return '<div><i>' + esc(r[0]) + '</i><span>' + esc(r[1]) + '</span></div>'; }).join('') + '</div>'; }).join('') + '</div>' +
+          '<p class="id-more"><a href="#/c/2/together">' + esc(p.flowLink) + ' \u2192</a></p></div></section>';
+    } else if (v === 'choose') {
+      var c = I.choose;
+      body = '<p class="cap2-intro">' + esc(c.lede) + '</p>' + oneBlock({ table: { head: c.head, rows: c.rows, plain: true } }) +
+        '<h3 class="id-h">Where the demo uses each</h3><div class="id-used">' + c.used.map(function (u) {
+          return '<div class="id-u"><b>' + esc(u.what) + '</b><span>' + esc(u.how) + '</span><span class="id-scs">' + scLinks(u.showcases) + '</span></div>'; }).join('') + '</div>';
+    } else {
+      var w = I.why;
+      body = '<section class="why"><div class="why-l"><h3>Why an agent needs its own ID</h3><p class="stake">' + esc(w.stake) + '</p><p class="callout">' + esc(w.callout) + '</p></div>' +
+        '<div class="why-r"><h3>Three parties on every call</h3>' + numbered(w.parties) + '</div></section>';
+    }
+    return shead({ crumb: '<a href="#/">Overview</a> / <a href="#/c/2">Identity</a> / Deep dive', icon: 'id', title: I.title, sub: I.sub, nav: tabs(IDVIEWS, v, '#/identity') }) +
+      '<div class="sb sb-id sb-' + cls + '">' + body + '</div>';
   }
 
   /* ------------------------------------------------------------------ evidence */
@@ -686,7 +737,7 @@
   function render(dir) {
     drawNav();
     var r = state.route;
-    var html = r === 'cap' ? capability() : r === 'evidence' ? evidence() : r === 'showcase' ? showcase() : r === 'showcases' ? demos() : home();
+    var html = r === 'cap' ? capability() : r === 'ident' ? identity() : r === 'evidence' ? evidence() : r === 'showcase' ? showcase() : r === 'showcases' ? demos() : home();
     app.innerHTML = '<div class="screen screen-' + r + (dir && !reduceMotion ? ' in-' + dir : '') + '">' + html + '</div>';
     fill();
     if (r === 'showcase' && state.view === 'play') animate(D.details[state.showcase].flows[state.mode][state.step].moves, null);
@@ -735,7 +786,7 @@
   });
   function tClick(t) {
     if (t.dataset.tvar) { stopPlay(); state.tvar = +t.dataset.tvar; state.tstep = -1; render(); return; }
-    var n = tflow().steps.length, act = t.dataset.tact;
+    var n = curFlow().steps.length, act = t.dataset.tact;
     if (t.dataset.tstep) { stopPlay(); state.tstep = +t.dataset.tstep; }
     else if (act === 'back') { stopPlay(); state.tstep = Math.max(0, state.tstep - 1); }
     else if (act === 'next') { stopPlay(); state.tstep = Math.min(n - 1, state.tstep + 1); }
@@ -748,9 +799,9 @@
   }
   function tAuto() {
     if (!state.playing) return;
-    var n = tflow().steps.length;
+    var n = curFlow().steps.length;
     timer = setTimeout(function () {
-      if (!state.playing || state.route !== 'cap' || state.capView !== 'together') return;
+      if (!state.playing || !onFlow()) return;
       if (state.tstep >= n - 1) { stopPlay(); render(); return; }
       state.tstep++; render(); tAuto();
     }, 4200);
@@ -780,9 +831,9 @@
     if (ev.target.closest && ev.target.closest('input,textarea,select') || ev.altKey || ev.ctrlKey || ev.metaKey) return;
     if (state.route === 'home' && (ev.key === 'f' || ev.key === 'F')) { flip(); return; }
     var k = ev.key, fwd = k === 'ArrowRight' || k === 'PageDown', back = k === 'ArrowLeft' || k === 'PageUp';
-    if (state.route === 'cap' && state.capView === 'together') {
+    if (onFlow()) {
       if ((k === 'Enter' || k === ' ') && ev.target.closest && ev.target.closest('.sq-step')) { ev.preventDefault(); tClick(ev.target.closest('.sq-step')); return; }
-      var tn = tflow().steps.length;
+      var tn = curFlow().steps.length;
       if (fwd && state.tstep < tn - 1) { stopPlay(); state.tstep++; render(); return; }
       if (back && state.tstep > 0) { stopPlay(); state.tstep--; render(); return; }
     }
